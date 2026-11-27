@@ -706,17 +706,33 @@
     setThinkingState(true, 2400);
     setVoiceVisualState("processing", "Processando pedido...", "Interpretando comando de voz...");
 
+    const agoraIso = new Date().toISOString();
+    const textoLimpo = String(textoTranscrito || "")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+      .replace(/\b(eh+|hum+|hmm+|uhm+|ah+)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     const envelopeI5 = {
       message_type: "event",
-      schema: "ods.varejo.transcricao",
+      message_id: (crypto && crypto.randomUUID) ? crypto.randomUUID() : `msg-${Date.now()}`,
+      schema: "ods.i5.transcript",
       schema_version: "1.0",
       producer: "I5",
-      published_at: new Date().toISOString(),
+      published_at: agoraIso,
+      captured_at: agoraIso,
+      source_id: origem,
+      session_id: "9c2a1f3e-4d5b-4c6a-9e8f-0a1b2c3d4e5f",
+      sequence: Math.floor(Date.now() % 1000000),
+      artifact_version: "whisper-small-trt-fp16:1.0.0",
       payload: {
-        origem,
-        texto_transcrito: textoTranscrito,
-        confianca_geral: Number(confiancaGeral),
-        duvida_explicita: Number(confiancaGeral) < 0.5,
+        start_at: agoraIso,
+        end_at: agoraIso,
+        transcribed_text: textoTranscrito,
+        normalized_text: textoLimpo,
+        language: "pt-BR",
+        confidence: Number(confiancaGeral),
+        uncertain: Number(confiancaGeral) < 0.5,
       },
     };
 

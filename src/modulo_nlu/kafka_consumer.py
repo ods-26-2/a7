@@ -39,13 +39,12 @@ PRODUCER_ESPERADO = "I5"
 SCHEMAS_ACEITOS: Set[str] = {"ods.i5.transcript", "ods.varejo.transcricao"}
 VERSAO_SUPORTADA_PREFIXO = "1."
 
-CAMPOS_OBRIGATORIOS_ENVELOPE = [
+CAMPOS_FIXOS_ENVELOPE = [
     "message_id",
     "message_type",
     "schema",
     "schema_version",
     "producer",
-    "occurred_at",
     "payload",
 ]
 
@@ -56,23 +55,33 @@ def validar_envelope_i5(
     versao_suportada_prefixo: str = VERSAO_SUPORTADA_PREFIXO,
 ) -> Tuple[bool, Optional[str]]:
     """
-    Valida o envelope B1/B2 recebido do I5 em três níveis conforme a Seção 4.3 do Guia B2:
-    1) Campos obrigatórios do envelope;
+    Valida o envelope 6c (`EV-SINAL` - `ods.i5.transcript`) recebido do I5 em três níveis:
+    1) Campos obrigatórios do envelope (`message_id`, `message_type`, `schema`, `schema_version`, `producer`, timestamp `published_at`/`captured_at` e `payload`);
     2) Tipo de evento (`message_type == "event"`), `producer == "I5"`, `schema` e `schema_version`;
-    3) Estrutura do `payload` (flag booleana `uncertain` ou `duvida_explicita`, texto e confiança em [0, 1]).
+    3) Estrutura do `payload` (`transcribed_text`, `normalized_text` ou legado, `confidence` em [0, 1] e flag booleana `uncertain`).
     """
     if not isinstance(evento, dict):
         return False, "evento não é um dicionário JSON"
 
     # Nível 1: Campos obrigatórios do envelope
-    for campo in CAMPOS_OBRIGATORIOS_ENVELOPE:
+    for campo in CAMPOS_FIXOS_ENVELOPE:
         if campo not in evento:
             return False, f"campo obrigatório ausente no envelope: {campo}"
+
+    if not any(k in evento for k in ("published_at", "captured_at", "occurred_at")):
+        return False, "campo temporal obrigatório ausente no envelope: published_at/captured_at"
 
     if not str(evento.get("message_id", "")).strip():
         return False, "message_id vazio"
 
-    # Nível 2: Metadados do contrato B1/B2
+    if "sequence" in evento and (
+        not isinstance(evento["sequence"], int)
+        or isinstance(evento["sequence"], bool)
+        or evento["sequence"] < 0
+    ):
+        return False, "sequence inválido no envelope (deve ser inteiro >= 0)"
+
+    # Nível 2: Metadados do contrato B1/B2 (6c)
     if evento.get("message_type") != "event":
         return False, f"message_type inválido: {evento.get('message_type')}"
 
@@ -88,7 +97,7 @@ def validar_envelope_i5(
     if not versao.startswith(versao_suportada_prefixo):
         return False, f"versão do schema não suportada: {versao}"
 
-    # Nível 3: Validação do payload do I5
+    # Nível 3: Validação do payload de ods.i5.transcript (contrato 6c)
     payload = evento.get("payload")
     if not isinstance(payload, dict):
         return False, "payload não é um objeto JSON"
@@ -99,12 +108,12 @@ def validar_envelope_i5(
     if "uncertain" not in payload and "duvida_explicita" not in payload:
         return False, "payload sem a flag booleana obrigatória 'uncertain'"
 
-    conf = payload.get("confianca_geral", payload.get("confidence", payload.get("confianca")))
+    conf = payload.get("confidence", payload.get("confianca_geral", payload.get("confianca")))
     if not isinstance(conf, (int, float)) or isinstance(conf, bool) or not (0.0 <= float(conf) <= 1.0):
-        return False, "confianca_geral/confidence ausente ou fora do intervalo [0.0, 1.0]"
+        return False, "confidence/confianca_geral ausente ou fora do intervalo [0.0, 1.0]"
 
-    if "texto_transcrito" not in payload and "texto" not in payload:
-        return False, "payload sem campo 'texto_transcrito' ou 'texto'"
+    if not any(k in payload for k in ("transcribed_text", "normalized_text", "texto_transcrito", "texto")):
+        return False, "payload sem campo 'transcribed_text' (ou 'texto_transcrito')"
 
     return True, None
 

@@ -27,21 +27,41 @@ def post_json(url: str, payload: dict) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
+import re
+import uuid
+
+_SESSION_SIM = str(uuid.uuid4())
+_SEQ_SIM = 0
+
+
 def montar_envelope_i5(origem: str, texto: str, confianca: float = 0.95) -> dict:
-    agora = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    global _SEQ_SIM
+    agora = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    norm = re.sub(r"[^\w\s-]", " ", texto.lower())
+    norm = re.sub(r"\b(?:eh+|hum+|hmm+|uhm+|ah+)\b", " ", norm)
+    norm = re.sub(r"\s+", " ", norm).strip()
+    seq = _SEQ_SIM
+    _SEQ_SIM += 1
     return {
         "message_type": "event",
-        "schema": "ods.varejo.transcricao",
+        "message_id": str(uuid.uuid4()),
+        "schema": "ods.i5.transcript",
         "schema_version": "1.0",
         "producer": "I5",
         "published_at": agora,
+        "captured_at": agora,
+        "source_id": origem,
+        "session_id": _SESSION_SIM,
+        "sequence": seq,
+        "artifact_version": "whisper-small-trt-fp16:1.0.0",
         "payload": {
-            "origem": origem,
-            "timestamp_inicio": agora,
-            "timestamp_fim": agora,
-            "texto_transcrito": texto,
-            "confianca_geral": confianca,
-            "duvida_explicita": confianca < 0.5,
+            "start_at": agora,
+            "end_at": agora,
+            "transcribed_text": texto,
+            "normalized_text": norm,
+            "language": "pt-BR",
+            "confidence": confianca,
+            "uncertain": confianca < 0.5,
         },
     }
 

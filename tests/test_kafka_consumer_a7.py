@@ -35,26 +35,28 @@ def _criar_envelope_i5_valido(
     origem: str = "mic_mesa_01",
     message_id: Optional[str] = None,
     schema: str = DEFAULT_TOPIC,
+    sequence: int = 0,
 ) -> Dict[str, Any]:
     return {
-        "message_id": message_id or str(uuid.uuid4()),
         "message_type": "event",
+        "message_id": message_id or str(uuid.uuid4()),
         "schema": schema,
         "schema_version": "1.0",
         "producer": "I5",
+        "published_at": "2026-11-05T00:00:02Z",
+        "captured_at": "2026-11-05T00:00:00Z",
+        "source_id": origem,
+        "session_id": "9c2a1f3e-4d5b-4c6a-9e8f-0a1b2c3d4e5f",
+        "sequence": sequence,
         "artifact_version": "whisper-small-trt-fp16:1.0.0",
-        "occurred_at": "2026-11-05T00:00:00Z",
-        "published_at": "2026-11-05T00:00:00Z",
         "payload": {
-            "origem": origem,
-            "timestamp_inicio": "2026-11-05T00:00:00Z",
-            "timestamp_fim": "2026-11-05T00:00:02Z",
-            "texto_transcrito": texto,
-            "texto_preprocessado": texto.lower(),
-            "confianca_geral": confianca,
+            "start_at": "2026-11-05T00:00:00Z",
+            "end_at": "2026-11-05T00:00:02Z",
+            "transcribed_text": texto,
+            "normalized_text": texto.lower(),
+            "language": "pt-BR",
             "confidence": confianca,
             "uncertain": uncertain,
-            "duvida_explicita": uncertain,
         },
     }
 
@@ -111,8 +113,8 @@ def test_validacao_envelope_i5_tres_niveis():
 
     # Nível 3: Flag booleana uncertain ausente ou inválida
     env_sem_uncertain = _criar_envelope_i5_valido()
-    env_sem_uncertain["payload"].pop("uncertain")
-    env_sem_uncertain["payload"].pop("duvida_explicita")
+    env_sem_uncertain["payload"].pop("uncertain", None)
+    env_sem_uncertain["payload"].pop("duvida_explicita", None)
     valido, motivo = validar_envelope_i5(env_sem_uncertain)
     assert valido is False
     assert "uncertain" in str(motivo)
@@ -121,7 +123,7 @@ def test_validacao_envelope_i5_tres_niveis():
     env_conf_invalida = _criar_envelope_i5_valido(confianca=1.5)
     valido, motivo = validar_envelope_i5(env_conf_invalida)
     assert valido is False
-    assert "confianca" in str(motivo)
+    assert "confidence" in str(motivo) or "confianca" in str(motivo)
 
 
 def test_consumo_kafka_fim_a_fim_adiciona_item_ao_carrinho():

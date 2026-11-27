@@ -46,4 +46,4 @@ tests/test_structured_outputs.py::test_envio_json_schema_para_llama_server_bonsa
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================== 34 passed, 1 warning in 0.61s =========================
+======================== 34 passed, 1 warning in 0.57s =========================

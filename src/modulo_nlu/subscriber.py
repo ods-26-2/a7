@@ -1,5 +1,5 @@
 # src/modulo_nlu/subscriber.py
-"""Simulação/Ingestão do evento do barramento (B2/B3/I5)."""
+"""Ingestão do evento do barramento (B1/B2/B3 - Arquitetura 6c - I5 -> A7)."""
 
 from typing import Any, Dict, Union
 from src.modulo_nlu.classifier import IntentClassifier
@@ -7,25 +7,31 @@ from src.modulo_nlu.classifier import IntentClassifier
 
 class AudioEventSubscriber:
     """
-    Ingestão do Barramento (B2/B3) recebendo eventos de transcrição do I5.
-    Suporta tanto o formato simplificado:
-        {"texto": str, "confianca": float, "origem": Optional[str]}
-    quanto o envelope formal do I5 (ods.i5.transcript / ods.varejo.transcricao):
+    Ingestão do Barramento recebendo eventos de transcrição do I5 (`ods.i5.transcript`).
+    Suporta nativamente o contrato oficial da Arquitetura 6c (`EV-SINAL`):
         {
-          "message_id": "<uuid4>",
           "message_type": "event",
+          "message_id": "<uuid4>",
           "schema": "ods.i5.transcript",
           "schema_version": "1.0",
           "producer": "I5",
-          "occurred_at": "2026-11-05T00:00:00Z",
+          "published_at": "2026-09-25T12:32:28.120Z",
+          "captured_at": "2026-09-25T12:32:25.400Z",
+          "source_id": "mic0",
+          "session_id": "<uuid4>",
+          "sequence": 0,
+          "artifact_version": "whisper-small-pt-1.0",
           "payload": {
-            "origem": "mic_totem_1",
-            "texto_transcrito": "...",
-            "confianca_geral": 0.85,
-            "uncertain": false,
-            "duvida_explicita": false
+            "start_at": "2026-09-25T12:32:25.400Z",
+            "end_at": "2026-09-25T12:32:28.000Z",
+            "transcribed_text": "eh, quero um suco de laranja",
+            "normalized_text": "quero um suco de laranja",
+            "language": "pt-BR",
+            "confidence": 0.91,
+            "uncertain": false
           }
         }
+    Mantém retrocompatibilidade com payloads simplificados/legados para testes unitários.
     """
 
     def __init__(self, classifier: Union[IntentClassifier, Any]):
@@ -33,26 +39,49 @@ class AudioEventSubscriber:
 
     def on_message_received(self, event_payload: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Normaliza o contrato do envelope B2/B3/I5 e processa o texto.
-        Garante que 'origem', 'message_id' e 'uncertain' sejam propagados para a camada de jornada.
+        Normaliza o contrato do envelope 6c (`ods.i5.transcript`) e processa o texto no NLU.
+        Garante propagação de `origem` (`source_id`), `message_id`, `session_id`, `sequence` e `uncertain`.
         """
-        # Extrai o payload interno caso venha empacotado no envelope formal B2/B3/I5
         payload = event_payload.get("payload", event_payload)
+        if not isinstance(payload, dict):
+            payload = {}
+
         message_id = event_payload.get("message_id") or payload.get("message_id")
-        occurred_at = event_payload.get("occurred_at") or payload.get("timestamp_inicio")
+        session_id = event_payload.get("session_id") or payload.get("session_id")
+        sequence = event_payload.get("sequence") if "sequence" in event_payload else payload.get("sequence")
+        captured_at = (
+            event_payload.get("captured_at")
+            or payload.get("start_at")
+            or event_payload.get("published_at")
+            or event_payload.get("occurred_at")
+            or payload.get("timestamp_inicio")
+        )
 
-        # Suporta tanto 'texto_transcrito' (envelope oficial I5) quanto 'texto' (mock simplificado)
-        texto_transcrito = payload.get("texto_transcrito") or payload.get("texto", "")
+        # Texto bruto (transcribed_text no contrato 6c) e texto limpo (normalized_text)
+        transcribed_text = (
+            payload.get("transcribed_text")
+            if payload.get("transcribed_text") is not None
+            else (payload.get("texto_transcrito") or payload.get("texto", ""))
+        )
+        normalized_text = payload.get("normalized_text") or payload.get("texto_preprocessado")
+        texto_para_nlu = str(transcribed_text or normalized_text or "")
 
-        # Suporta tanto 'confianca_geral' / 'confidence' (oficial I5) quanto 'confianca' (mock simplificado)
-        confianca = payload.get("confianca_geral")
+        # Confiança média do trecho (confidence no contrato 6c)
+        confianca = payload.get("confidence")
         if confianca is None:
-            confianca = payload.get("confidence")
+            confianca = payload.get("confianca_geral")
         if confianca is None:
             confianca = payload.get("confianca", 0.0)
+        confianca = float(confianca)
 
-        # Origem (ex: 'mic_balcao_1', 'mic_mesa_02', 'mic_totem_streaming')
-        origem = payload.get("origem", "default")
+        # Identificador do microfone/mesa (source_id no envelope EV-SINAL 6c, ou origem em mocks)
+        origem = (
+            payload.get("origem")
+            or event_payload.get("source_id")
+            or payload.get("source_id")
+            or event_payload.get("origem")
+            or "default"
+        )
         uncertain = bool(payload.get("uncertain", False))
         duvida_explicita = bool(payload.get("duvida_explicita", False)) or uncertain
 
@@ -60,29 +89,48 @@ class AudioEventSubscriber:
         if confianca < 0.5 or duvida_explicita:
             res_indeterminado: Dict[str, Any] = {
                 "origem": origem,
+                "source_id": origem,
                 "intencao": "INDETERMINADO",
-                "texto_bruto": texto_transcrito,
-                "texto_transcrito": texto_transcrito,
+                "texto_bruto": texto_para_nlu,
+                "texto_transcrito": texto_para_nlu,
+                "transcribed_text": texto_para_nlu,
+                "normalized_text": normalized_text or texto_para_nlu.lower().strip(),
                 "confianca": confianca,
+                "confidence": confianca,
                 "uncertain": True,
                 "duvida_explicita": True,
                 "erro": "Confiança do áudio muito baixa ou sinalizada como incerta (uncertain=True)",
             }
             if message_id:
                 res_indeterminado["message_id"] = message_id
-            if occurred_at:
-                res_indeterminado["occurred_at"] = occurred_at
+            if session_id:
+                res_indeterminado["session_id"] = session_id
+            if sequence is not None:
+                res_indeterminado["sequence"] = sequence
+            if captured_at:
+                res_indeterminado["captured_at"] = captured_at
+                res_indeterminado["occurred_at"] = captured_at
             return res_indeterminado
 
         # Processa e classifica a intenção via NLU
-        resultado = self.classifier.classify(texto_transcrito)
+        resultado = self.classifier.classify(texto_para_nlu)
         resultado["origem"] = origem
+        resultado["source_id"] = origem
         resultado["confianca"] = confianca
-        resultado["texto_transcrito"] = texto_transcrito
+        resultado["confidence"] = confianca
+        resultado["texto_transcrito"] = texto_para_nlu
+        resultado["transcribed_text"] = texto_para_nlu
+        if normalized_text is not None:
+            resultado["normalized_text"] = normalized_text
         resultado["uncertain"] = False
         if message_id:
             resultado["message_id"] = message_id
-        if occurred_at:
-            resultado["occurred_at"] = occurred_at
+        if session_id:
+            resultado["session_id"] = session_id
+        if sequence is not None:
+            resultado["sequence"] = sequence
+        if captured_at:
+            resultado["captured_at"] = captured_at
+            resultado["occurred_at"] = captured_at
 
         return resultado

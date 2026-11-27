@@ -107,9 +107,17 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
 
     def process_event(event_payload: Dict[str, Any]) -> Dict[str, Any]:
         payload = event_payload.get("payload", event_payload)
-        texto = payload.get("texto_transcrito") or payload.get("texto")
+        texto = (
+            payload.get("transcribed_text")
+            or payload.get("normalized_text")
+            or payload.get("texto_transcrito")
+            or payload.get("texto")
+        )
         if not isinstance(texto, str) or not texto.strip():
-            raise HTTPException(status_code=400, detail="O campo texto ou texto_transcrito é obrigatório.")
+            raise HTTPException(
+                status_code=400,
+                detail="O campo transcribed_text (ou texto_transcrito / texto) é obrigatório.",
+            )
         nlu_result = subscriber.on_message_received(event_payload)
         return manager.handle_nlu_result(nlu_result)
 
@@ -491,13 +499,24 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
                     with open(f, "r", encoding="utf-8") as fp:
                         conteudo = json.load(fp)
                     pl = conteudo.get("payload", conteudo)
+                    origem_arq = conteudo.get("source_id") or pl.get("origem", "default")
+                    texto_arq = (
+                        pl.get("transcribed_text")
+                        or pl.get("normalized_text")
+                        or pl.get("texto_transcrito")
+                        or pl.get("texto", "")
+                    )
+                    conf_arq = pl.get("confidence", pl.get("confianca_geral", pl.get("confianca", 0.0)))
                     arquivos.append({
                         "nome": f.name,
                         "caminho": str(f.resolve()),
                         "pasta": d.name,
-                        "origem": pl.get("origem", "default"),
-                        "texto_transcrito": pl.get("texto_transcrito") or pl.get("texto", ""),
-                        "confianca_geral": pl.get("confianca_geral", pl.get("confianca", 0.0)),
+                        "origem": origem_arq,
+                        "source_id": origem_arq,
+                        "texto_transcrito": texto_arq,
+                        "transcribed_text": texto_arq,
+                        "confianca_geral": conf_arq,
+                        "confidence": conf_arq,
                     })
                 except Exception:
                     continue
@@ -527,6 +546,7 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
             evento = json.load(fp)
 
         if origem_override:
+            evento["source_id"] = origem_override
             if "payload" in evento and isinstance(evento["payload"], dict):
                 evento["payload"]["origem"] = origem_override
             else:
