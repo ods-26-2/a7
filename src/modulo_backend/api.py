@@ -195,7 +195,7 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
                         "KAFKA_BOOTSTRAP_SERVERS",
                         s5_cfg.get("bootstrap_servers", kafka_cfg.get("bootstrap_servers", "34.66.235.91:9093")),
                     ),
-                    topic=os.getenv("S5_METRICS_TOPIC", s5_cfg.get("topic_input", "ods.s5.event.metrics")),
+                    topic=os.getenv("S5_METRICS_TOPIC", s5_cfg.get("topic_input", "ods.s5.event_metrics")),
                     group_id=os.getenv("S5_METRICS_GROUP_ID", s5_cfg.get("group_id", "a7-admin-s5")),
                     auto_offset_reset=s5_cfg.get("auto_offset_reset", "earliest"),
                 )

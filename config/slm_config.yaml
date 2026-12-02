@@ -95,6 +95,6 @@ kafka:
   s5:
     habilitado: true
     bootstrap_servers: 34.66.235.91:9093
-    topic_input: ods.s5.event.metrics
+    topic_input: ods.s5.event_metrics
     group_id: a7-admin-s5
     auto_offset_reset: earliest

@@ -37,8 +37,8 @@ def validar_envelope_s5(evento: Any) -> Tuple[bool, Optional[str]]:
         return False, "message_type inválido: esperado event"
     if evento.get("producer") != "S5":
         return False, "producer inválido: esperado S5"
-    if evento.get("schema") != "ods.s5.event.metrics":
-        return False, "schema inválido: esperado ods.s5.event.metrics"
+    if evento.get("schema") not in ("ods.s5.event_metrics", "ods.s5.event.metrics"):
+        return False, "schema inválido: esperado ods.s5.event_metrics"
     if not str(evento.get("schema_version", "")).startswith("1."):
         return False, "schema_version incompatível: esperado versão 1.x"
 
@@ -79,7 +79,7 @@ class S5MetricsKafkaConsumer:
         self,
         metrics_store: S5MetricsStore,
         bootstrap_servers: str = "34.66.235.91:9093",
-        topic: str = "ods.s5.event.metrics",
+        topic: str = "ods.s5.event_metrics",
         group_id: str = "a7-admin-s5",
         auto_offset_reset: str = "earliest",
         consumer_factory: Optional[Callable[[Dict[str, Any]], Any]] = None,
