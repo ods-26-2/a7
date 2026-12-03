@@ -36,7 +36,7 @@
           <h1>Visão geral</h1>
         </div>
         <div class="header-actions">
-          <span class="source-pill" id="source-pill">Aguardando S5</span>
+          <span class="source-pill" id="source-pill">Histórico de vendas</span>
           <span class="updated" id="updated-at">Atualizando...</span>
         </div>
       </header>
@@ -44,7 +44,7 @@
       <section class="demo-banner" id="demo-banner" hidden>
         <div>
           <strong>Dados de demonstração</strong>
-          <span>Este painel está exibindo séries fictícias publicadas com o contrato do S5. Não representam operação real.</span>
+          <span>Os valores iniciais são demonstrativos e serão populados assim que novos pedidos forem realizados.</span>
         </div>
       </section>
 
@@ -52,12 +52,12 @@
         <article class="metric-card">
           <span class="metric-label">Mesas em andamento</span>
           <strong class="metric-value" id="metric-active">0</strong>
-          <small id="metric-active-detail">Dados locais do A7</small>
+          <small id="metric-active-detail">Sessões em andamento</small>
         </article>
         <article class="metric-card">
-          <span class="metric-label">Total de métricas S5</span>
-          <strong class="metric-value" id="metric-s5-total">0</strong>
-          <small>Métricas agregadas do S5</small>
+          <span class="metric-label">Pedidos nos últimos 60 dias</span>
+          <strong class="metric-value" id="metric-orders">0</strong>
+          <small>Pedidos confirmados no período</small>
         </article>
         <article class="metric-card">
           <span class="metric-label">Em produção</span>
@@ -65,27 +65,27 @@
           <small>Estado atual das sessões</small>
         </article>
         <article class="metric-card accent">
-          <span class="metric-label">Tempo médio</span>
-          <strong class="metric-value" id="metric-time">—</strong>
-          <small>S5 · duração média</small>
+          <span class="metric-label">Ticket médio</span>
+          <strong class="metric-value" id="metric-ticket">—</strong>
+          <small>Valor médio por pedido</small>
         </article>
       </section>
 
-      <section class="insights-grid" aria-label="Insights das métricas S5">
+      <section class="insights-grid" aria-label="Insights de vendas">
         <article class="insight-card">
           <span class="metric-label">Horário de pico</span>
           <strong class="insight-value" id="metric-peak-hour">—</strong>
-          <small id="metric-peak-hour-detail">Sem dados históricos suficientes</small>
+          <small id="metric-peak-hour-detail">Sem dados históricos</small>
         </article>
         <article class="insight-card">
           <span class="metric-label">Dia mais movimentado</span>
           <strong class="insight-value" id="metric-peak-day">—</strong>
-          <small id="metric-peak-day-detail">Sem dados históricos suficientes</small>
+          <small id="metric-peak-day-detail">Sem dados históricos</small>
         </article>
         <article class="insight-card">
           <span class="metric-label">Volume médio diário</span>
           <strong class="insight-value" id="metric-daily-average">—</strong>
-          <small>Eventos agregados por dia</small>
+          <small>Pedidos por dia nos últimos 60 dias</small>
         </article>
       </section>
 
@@ -118,8 +118,8 @@
         <article class="panel chart-panel">
           <div class="panel-header">
             <div>
-              <p class="panel-kicker">S5 · JANELA HORÁRIA</p>
-              <h2>Métricas por período</h2>
+              <p class="panel-kicker">VENDAS · JANELA HORÁRIA</p>
+              <h2>Pedidos por horário</h2>
             </div>
           </div>
           <div class="chart" id="metrics-chart" aria-label="Gráfico de pedidos por hora"></div>
@@ -139,18 +139,18 @@
         <article class="panel uncertainty-panel">
           <div class="panel-header">
             <div>
-              <p class="panel-kicker">QUALIDADE</p>
-              <h2>Incerteza das métricas</h2>
+              <p class="panel-kicker">VENDAS · ÚLTIMOS 60 DIAS</p>
+              <h2>Faturamento no período</h2>
             </div>
           </div>
           <div class="uncertainty-value">
-            <strong id="uncertainty-rate">0%</strong>
-            <span id="uncertainty-detail">0 de 0 eventos incertos</span>
+            <strong id="sales-revenue">R$ 0,00</strong>
+            <span id="sales-period">Período consultado</span>
           </div>
         </article>
       </section>
     </main>
   </div>
-  <script src="/web/admin.js?v=20261105_3"></script>
+  <script src="/web/admin.js?v=20261203_2"></script>
 </body>
 </html>

@@ -43,11 +43,14 @@ services:
       - "8000:8000"
     environment:
       - KAFKA_ENABLED=1
-      - S5_KAFKA_ENABLED=1
       - KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-34.66.235.91:9093}
+      - A7_SALES_DATA_PATH=/var/lib/a7/vendas_metricas.json
       - OLLAMA_ENDPOINT_URL=${OLLAMA_ENDPOINT_URL:-http://ollama:11434}
       - OLLAMA_AUTO_RECONNECT=1
       - PYTHONUNBUFFERED=1
+    volumes:
+      - sales_data:/var/lib/a7
 
 volumes:
   ollama_data:
+  sales_data:

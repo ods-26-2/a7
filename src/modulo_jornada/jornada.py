@@ -20,6 +20,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Dict, List, Any, Optional, Deque
+import uuid
 
 from src.modulo_catalogo.repository import CatalogoRepository
 
@@ -114,12 +115,15 @@ class OrderSession:
         self.last_user_text: Optional[str] = None
         self.last_message: Optional[str] = None
         self.last_intent: Optional[str] = None
+        self.order_id: Optional[str] = None
         self.created_at: float = time.time()
         self.last_updated: float = time.time()
 
     def _reset_pending(self) -> None:
         self.pending_reason = None
         if self.state in (SessionState.PENDING, SessionState.CONFIRMADO, SessionState.COMPLETED):
+            if self.state in (SessionState.CONFIRMADO, SessionState.COMPLETED):
+                self.order_id = None
             self.state = SessionState.ACTIVE
 
     def handle_nlu_result(
@@ -290,6 +294,7 @@ class OrderSession:
             self.cart.clear()
             self.state = SessionState.ACTIVE
             self.pending_reason = None
+            self.order_id = None
             return {
                 "origem": self.origem,
                 "estado": self.state.name,
@@ -308,6 +313,8 @@ class OrderSession:
                 }
             self.state = SessionState.CONFIRMED
             self.pending_reason = None
+            if self.order_id is None:
+                self.order_id = str(uuid.uuid4())
             return {
                 "origem": self.origem,
                 "estado": self.state.name,
@@ -319,6 +326,7 @@ class OrderSession:
         if intencao == "INICIAR_PEDIDO":
             if self.state in (SessionState.CONFIRMADO, SessionState.COMPLETED):
                 self.cart.clear()
+                self.order_id = None
             self._reset_pending()
             return {
                 "origem": self.origem,
@@ -352,6 +360,7 @@ class OrderSession:
             "texto_usuario": self.last_user_text,
             "mensagem": self.last_message,
             "intencao": self.last_intent,
+            "order_id": self.order_id,
             "created_at": self.created_at,
             "last_updated": self.last_updated,
             "carrinho": self.cart.to_dict(),
@@ -425,6 +434,7 @@ class SessionManager:
             "pending_reason": session.pending_reason,
             "created_at": session.created_at,
             "last_updated": session.last_updated,
+            "order_id": session.order_id,
             "carrinho": session.cart.to_dict(),
         }
         if message_id:

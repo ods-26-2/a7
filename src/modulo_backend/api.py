@@ -12,6 +12,7 @@ import time
 import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set
+import uuid
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
@@ -22,8 +23,7 @@ from src.modulo_jornada.jornada import CartItem, SessionManager, SessionState
 from src.modulo_nlu.classifier import IntentClassifier
 from src.modulo_nlu.slm_classifier import SLMIntentClassifier
 from src.modulo_nlu.subscriber import AudioEventSubscriber
-from src.modulo_s5.metrics_store import S5MetricsStore
-from src.modulo_s5.kafka_consumer import S5MetricsKafkaConsumer
+from src.modulo_backend.sales_store import SalesMetricsStore
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = PROJECT_ROOT / "web"
@@ -95,15 +95,35 @@ def _normalize_origem(value: str) -> str:
     return origem
 
 
-def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
+def create_app(
+    session_manager: Optional[SessionManager] = None,
+    sales_store: Optional[SalesMetricsStore] = None,
+) -> FastAPI:
     catalogo = CatalogoRepository(str(PROJECT_ROOT / "data" / "cardapio_mock.json"))
     manager = session_manager or SessionManager(catalogo_repo=catalogo)
-    s5_store = S5MetricsStore()
+    sales_data_path = Path(os.getenv("A7_SALES_DATA_PATH", PROJECT_ROOT / "data" / "vendas_metricas.json"))
+    sales_seed_path = PROJECT_ROOT / "data" / "vendas_metricas.json"
+    local_sales_store = sales_store or SalesMetricsStore(
+        sales_data_path,
+        seed_path=sales_seed_path if sales_data_path.resolve() != sales_seed_path.resolve() else None,
+    )
     config_yaml_path = PROJECT_ROOT / "config" / "slm_config.yaml"
     classifier = SLMIntentClassifier(config_path=str(config_yaml_path), catalogo_repo=catalogo)
     subscriber = AudioEventSubscriber(classifier)
     connections = ConnectionManager()
-    manager.subscribe(connections.publish)
+
+    def publish_session_update(payload: Dict[str, Any]) -> None:
+        if payload.get("estado") == SessionState.CONFIRMADO.name:
+            cart = payload.get("carrinho") or {}
+            local_sales_store.record_order(
+                order_id=str(payload.get("order_id") or ""),
+                origin=str(payload.get("origem") or ""),
+                items=cart.get("itens", []),
+                total=float(cart.get("total", 0) or 0),
+            )
+        connections.publish(payload)
+
+    manager.subscribe(publish_session_update)
 
     def process_event(event_payload: Dict[str, Any]) -> Dict[str, Any]:
         payload = event_payload.get("payload", event_payload)
@@ -121,7 +141,7 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
         nlu_result = subscriber.on_message_received(event_payload)
         return manager.handle_nlu_result(nlu_result)
 
-    # O manager já faz manager.subscribe(connections.publish), então não precisamos
+    # O manager já publica cada atualização por manager.subscribe, então não precisamos
     # republicar manualmente em on_kafka_event para não disparar duas vezes
     def on_kafka_event(dados: Dict[str, Any]) -> None:
         """Callback acionado pelo consumidor Kafka em background (log/telemetria)."""
@@ -161,9 +181,8 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
 
         watcher_task = asyncio.create_task(_watch_i5_dirs())
 
-        # Inicia consumidor Kafka B2 em background caso habilitado via env ou config YAML
+        # Inicia consumidor Kafka I5 em background caso habilitado via env ou config YAML
         kafka_consumer = None
-        s5_consumer = None
         kafka_cfg = classifier.config.get("kafka", {}) if isinstance(classifier.config, dict) else {}
         kafka_enabled = (
             os.getenv("KAFKA_ENABLED", "").lower() in ("1", "true", "yes")
@@ -182,27 +201,6 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
             except Exception as exc:
                 print(f"[Aviso A7 - FastAPI] Não foi possível iniciar consumidor Kafka em background: {exc}")
 
-        s5_cfg = kafka_cfg.get("s5", {}) if isinstance(kafka_cfg, dict) else {}
-        s5_enabled = (
-            os.getenv("S5_KAFKA_ENABLED", "").lower() in ("1", "true", "yes")
-            or bool(s5_cfg.get("habilitado", False))
-        )
-        if s5_enabled:
-            try:
-                s5_consumer = S5MetricsKafkaConsumer(
-                    metrics_store=s5_store,
-                    bootstrap_servers=os.getenv(
-                        "KAFKA_BOOTSTRAP_SERVERS",
-                        s5_cfg.get("bootstrap_servers", kafka_cfg.get("bootstrap_servers", "34.66.235.91:9093")),
-                    ),
-                    topic=os.getenv("S5_METRICS_TOPIC", s5_cfg.get("topic_input", "ods.s5.event_metrics")),
-                    group_id=os.getenv("S5_METRICS_GROUP_ID", s5_cfg.get("group_id", "a7-admin-s5")),
-                    auto_offset_reset=s5_cfg.get("auto_offset_reset", "earliest"),
-                )
-                s5_consumer.start_background()
-            except Exception as exc:
-                print(f"[Aviso A7 - S5] Não foi possível iniciar consumidor de métricas: {exc}")
-
         try:
             yield
         finally:
@@ -210,15 +208,13 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
             watcher_task.cancel()
             if kafka_consumer is not None:
                 kafka_consumer.close()
-            if s5_consumer is not None:
-                s5_consumer.close()
 
     app = FastAPI(title="ODS A7 - Terminal de Operação (UI/UX B6 - Lexie)", version="1.0.0", lifespan=lifespan)
     app.state.session_manager = manager
     app.state.catalogo = catalogo
     app.state.subscriber = subscriber
     app.state.connections = connections
-    app.state.s5_metrics_store = s5_store
+    app.state.sales_metrics_store = local_sales_store
 
     if WEB_DIR.exists():
         app.mount("/web", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
@@ -293,7 +289,6 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
                 "ultima_atualizacao": sessao.get("last_updated"),
             })
 
-        s5_snapshot = s5_store.snapshot()
         return {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "local": {
@@ -313,7 +308,7 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
                     "carrinhos_com_itens": carrinhos_com_itens,
                 },
             },
-            "s5": s5_snapshot,
+            "sales": local_sales_store.snapshot(),
         }
 
     @app.get("/health")
@@ -389,6 +384,7 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
         session.cart.clear()
         session.state = SessionState.ACTIVE
         session.pending_reason = None
+        session.order_id = None
         import time
         session.last_updated = time.time()
         payload = session.to_dict()
@@ -411,6 +407,7 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
         session.cart.clear()
         session.state = SessionState.ACTIVE
         session.pending_reason = None
+        session.order_id = None
         session.last_updated = time.time()
         session.last_message = "Sessão cancelada; carrinho esvaziado."
         payload = session.to_dict()
@@ -427,13 +424,15 @@ def create_app(session_manager: Optional[SessionManager] = None) -> FastAPI:
         if not session.cart.itens:
             raise HTTPException(status_code=400, detail="Não é possível confirmar um pedido com carrinho vazio.")
         session.state = SessionState.CONFIRMED
+        if session.order_id is None:
+            session.order_id = str(uuid.uuid4())
         session.pending_reason = None
         session.last_updated = time.time()
         msg = f"Pedido confirmado com sucesso! Total: R$ {session.cart.total:.2f}."
         session.last_message = msg
         payload = session.to_dict()
         payload["mensagem"] = msg
-        connections.publish(payload)
+        publish_session_update(payload)
         return payload
 
     @app.post("/sessoes/{origem}/editar")

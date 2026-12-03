@@ -1,20 +1,22 @@
 import os
 import sys
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from fastapi.testclient import TestClient
 
 from src.modulo_backend.api import create_app
+from src.modulo_backend.sales_store import SalesMetricsStore
 
 
-def make_client():
-    return TestClient(create_app())
+def make_client(tmp_path: Path):
+    return TestClient(create_app(sales_store=SalesMetricsStore(tmp_path / "vendas.json")))
 
 
-def test_health_menu_cart_and_session_routes():
-    client = make_client()
+def test_health_menu_cart_and_session_routes(tmp_path):
+    client = make_client(tmp_path)
 
     assert client.get("/health").json().get("status") == "ok"
     assert client.get("/health").status_code == 200
@@ -45,8 +47,8 @@ def test_health_menu_cart_and_session_routes():
     assert reset.json()["carrinho"]["total"] == 0.0
 
 
-def test_cancel_delete_and_invalid_event():
-    client = make_client()
+def test_cancel_delete_and_invalid_event(tmp_path):
+    client = make_client(tmp_path)
 
     event = {
         "payload": {
@@ -64,8 +66,8 @@ def test_cancel_delete_and_invalid_event():
     assert invalid.status_code == 400
 
 
-def test_websocket_broadcast_and_latency():
-    client = make_client()
+def test_websocket_broadcast_and_latency(tmp_path):
+    client = make_client(tmp_path)
 
     with client.websocket_connect("/ws/sessao?origem=mesa_ws") as websocket:
         welcome = websocket.receive_json()
@@ -89,8 +91,8 @@ def test_websocket_broadcast_and_latency():
         assert elapsed_ms < 200, f"Broadcast levou {elapsed_ms:.2f} ms"
 
 
-def test_frontend_ui_and_lexie_voice_flow():
-    client = make_client()
+def test_frontend_ui_and_lexie_voice_flow(tmp_path):
+    client = make_client(tmp_path)
 
     # Verifica servimento da interface B6
     ui_resp = client.get("/")
@@ -144,4 +146,62 @@ def test_frontend_ui_and_lexie_voice_flow():
         conf_resp = client.post("/sessoes/mesa_05/confirmar")
         assert conf_resp.status_code == 200
         assert conf_resp.json()["estado"] == "CONFIRMADO"
+        sales = client.get("/api/admin/dashboard").json()["sales"]
+        assert sales["summary"]["total_orders"] > 0
 
+
+def test_confirmed_order_is_persisted_once_in_local_sales_file(tmp_path):
+    client = make_client(tmp_path)
+    before = client.get("/api/admin/dashboard").json()["sales"]["summary"]
+
+    event = {
+        "payload": {
+            "origem": "mesa_venda",
+            "texto_transcrito": "quero duas x-saladas",
+            "confianca_geral": 0.95,
+        }
+    }
+    assert client.post("/eventos/nlu", json=event).status_code == 200
+    first_confirmation = client.post("/sessoes/mesa_venda/confirmar")
+    assert first_confirmation.status_code == 200
+    first_order_id = first_confirmation.json()["order_id"]
+
+    second_confirmation = client.post("/sessoes/mesa_venda/confirmar")
+    assert second_confirmation.status_code == 200
+    assert second_confirmation.json()["order_id"] == first_order_id
+
+    dashboard = client.get("/api/admin/dashboard").json()["sales"]
+    assert dashboard["summary"]["total_orders"] == before["total_orders"] + 1
+    assert round(dashboard["summary"]["total_revenue"] - before["total_revenue"], 2) == 45.8
+
+    stored = (tmp_path / "vendas.json").read_text(encoding="utf-8")
+    assert stored.count(first_order_id) == 1
+
+
+def test_voice_confirmed_order_is_recorded_from_session_event(tmp_path):
+    client = make_client(tmp_path)
+
+    with client.websocket_connect("/ws/sessao?origem=mesa_voz") as websocket:
+        assert websocket.receive_json()["tipo"] == "conectado"
+        websocket.send_json({
+            "payload": {
+                "origem": "mesa_voz",
+                "texto_transcrito": "quero duas x-saladas",
+                "confianca_geral": 0.95,
+            }
+        })
+        assert websocket.receive_json()["estado"] == "ACTIVE"
+
+        websocket.send_json({
+            "payload": {
+                "origem": "mesa_voz",
+                "texto_transcrito": "confirmo o pedido",
+                "confianca_geral": 0.95,
+            }
+        })
+        confirmation = websocket.receive_json()
+        assert confirmation["estado"] == "CONFIRMADO"
+        assert confirmation["order_id"]
+
+    sales = client.get("/api/admin/dashboard").json()["sales"]
+    assert sales["summary"]["total_orders"] == 1

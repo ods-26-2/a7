@@ -14,7 +14,7 @@ O componente **A7** é a aplicação de varejo responsável por gerenciar toda a
 O sistema é dividido em 4 módulos arquiteturais:
 * **Módulo 1 — NLU & Fusão Multimodal:** Ingestão de transcrições de voz (I5), classificação de intenções, extração de slots/quantidades e tratamento de ambiguidade.
 * **Módulo 2 — Catálogo & Cardápio:** Base de produtos local com busca aproximada (*fuzzy matching*) e validação de disponibilidade e variações.
-* **Módulo 3 — Gestor de Jornada e Pedido:** Máquina de estados da sessão do cliente (carrinho, modificadores, cálculo de totais, cancelamento e publicação de métricas para S5).
+* **Módulo 3 — Gestor de Jornada e Pedido:** Máquina de estados da sessão do cliente (carrinho, modificadores, cálculo de totais e registro local dos pedidos confirmados).
 * **Módulo 4 — Backend FastAPI & Frontend B6 (Lexie):** API REST e WebSocket de baixa latência conectando o terminal de atendimento do cliente (`/`), painel de controle do operador/gestor (`/gestor`) e métricas operacionais (`/metricas`).
 
 ---
@@ -86,12 +86,6 @@ kafka:
   auto_offset_reset: latest
   poll_timeout_s: 1.0
   enable_auto_commit: true
-  s5:
-    habilitado: true
-    bootstrap_servers: 34.66.235.91:9093   # Broker do barramento S5
-    topic_input: ods.s5.event.metrics
-    group_id: a7-admin-s5
-    auto_offset_reset: earliest
 ```
 
 ### Modos de Execução do Kafka:
@@ -100,6 +94,18 @@ kafka:
    ```bash
    KAFKA_ENABLED=0 ./start_server.sh
    ```
+
+O painel de métricas não consome o S5: a rota `/api/admin/dashboard` lê o histórico de vendas e pedidos confirmados, com retenção dos últimos 60 dias. Em execução direta, o histórico fica em `data/vendas_metricas.json`. No Docker Compose, o histórico operacional fica no volume nomeado `sales_data`, separado dos dados do catálogo. Na primeira inicialização do volume, o histórico demonstrativo versionado em `data/vendas_metricas.json` é copiado como base; nas seguintes inicializações, os dados já existentes no volume são preservados.
+
+Para validar a configuração do Compose e iniciar localmente:
+
+```bash
+docker compose config
+docker compose up -d --build
+docker compose exec a7-server sh -lc 'test -f "$A7_SALES_DATA_PATH" && echo "Histórico persistente disponível"'
+```
+
+O volume nomeado sobrevive a `docker compose down` e à recriação da imagem. **Não use `docker compose down -v`**, pois `-v` remove também o histórico persistido. Faça backup do volume antes de mudanças ou da migração para outra VM.
 
 ---
 
@@ -232,7 +238,7 @@ Uma vez iniciado, você pode acessar as interfaces localmente na Jetson ou de qu
 | :--- | :--- |
 | **`http://localhost:8000/`** | **Terminal de Autoatendimento B6 (Lexie):** Interface do cliente orientada por voz, balões de conversa, status em tempo real (*Ouvindo / Pensando*), carrinho dinâmico e Central de Ajuda & Cardápio. |
 | **`http://localhost:8000/gestor`** | **Painel do Gestor de Mesas:** Visão em tempo real de todas as mesas/terminais em atendimento, status de produção, valores e itens. |
-| **`http://localhost:8000/metricas`** | **Painel de Métricas S5:** Relatório operacional com gráficos de pedidos por horário, dias de pico e volume consolidado via Kafka. |
+| **`http://localhost:8000/metricas`** | **Painel de Métricas de Vendas:** Relatório local dos últimos 60 dias com pedidos, faturamento, ticket médio e horários de pico. |
 | **`http://localhost:8000/docs`** | **Swagger UI:** Documentação OpenAPI interativa de todos os endpoints REST da aplicação. |
 
 ---
@@ -264,12 +270,8 @@ python3 scripts/simular_i5_balcao.py
 ```
 *Ou utilize os atalhos de simulação na interface web (teclas `1` a `9` e `D`).*
 
-### 8.4. Simulação de Métricas do S5
-Para alimentar o painel de métricas operacionais com dados fictícios de 7 dias via Kafka:
-
-```bash
-python3 scripts/simular_s5_metricas.py --days 7
-```
+### 8.4. Histórico local de vendas
+O arquivo `data/vendas_metricas.json` contém 60 dias de vendas fictícias para demonstração e os pedidos reais confirmados durante a execução. O painel lê esse arquivo diretamente; novos pedidos são registrados com data, horário, itens, origem e valor. Registros anteriores à janela de 60 dias são removidos na próxima gravação.
 
 ---
 
@@ -280,21 +282,21 @@ a7/
 ├── config/
 │   └── slm_config.yaml           # Configurações declarativas de NLU, limiares e Kafka
 ├── data/
-│   └── cardapio_mock.json        # Base de dados local de produtos, preços e variações
+│   ├── cardapio_mock.json        # Base de dados local de produtos, preços e variações
+│   └── vendas_metricas.json      # Histórico local de vendas com retenção de 60 dias
 ├── scripts/
-│   ├── simular_i5_balcao.py      # Simulador de pedidos de voz locais
-│   └── simular_s5_metricas.py    # Publicador de métricas mockadas do S5 no Kafka
+│   └── simular_i5_balcao.py      # Simulador de pedidos de voz locais
 ├── src/
-│   ├── modulo_backend/           # API FastAPI, WebSockets e rotas de estado
+│   ├── modulo_backend/           # API FastAPI, WebSockets e persistência de vendas local
 │   ├── modulo_catalogo/          # Repositório de produtos e busca aproximada (Fuzzy)
 │   ├── modulo_jornada/           # Máquina de estados do carrinho e sessões de atendimento
 │   ├── modulo_nlu/               # Classificador de intenções, extrator de slots e consumidor Kafka
-│   └── modulo_s5/                # Consumidor de métricas operacionais S5 e agregação
+│   └── modulo_s5/                # Compatibilidade com o consumidor histórico do S5
 ├── tests/                        # Testes unitários e de integração com pytest
 ├── web/                          # Frontend responsivo (B6 Lexie, Gestor e Métricas)
 │   ├── index.html                # Interface de atendimento ao cliente
 │   ├── gestor.html               # Painel operacional de mesas do gestor
-│   ├── admin.html                # Painel de métricas consolidadas S5
+│   ├── admin.html                # Painel local de métricas de vendas
 │   ├── styles.css                # Estilização com tema escuro sóbrio (sem neons)
 │   └── app.js                    # Lógica reativa com WebSocket e animações de status
 ├── main.py                       # Ponto de entrada CLI e servidor

@@ -50,13 +50,13 @@
     chart.innerHTML = "";
 
     if (!hourly || hourly.length === 0) {
-      chart.innerHTML = '<p class="empty-state" style="margin:auto">Sem séries temporais recebidas do S5.</p>';
+      chart.innerHTML = '<p class="empty-state" style="margin:auto">Sem vendas registradas no período.</p>';
       return;
     }
 
     const chartData = hourly.map((row) => ({
       hour: row.hour,
-      confirmed: Number(row.count || 0),
+      confirmed: Number(row.order_count || 0),
     }));
     const max = Math.max(1, ...chartData.map((row) => row.confirmed));
 
@@ -66,7 +66,7 @@
       const height = Math.max(2, Math.round((row.confirmed / max) * 185));
       group.innerHTML = `
         <div class="bars">
-          <div class="bar bar-confirmed" style="height:${height}px" title="${row.confirmed} eventos"></div>
+          <div class="bar bar-confirmed" style="height:${height}px" title="${row.confirmed} pedidos"></div>
         </div>
         <span class="chart-label">${escapeHtml(row.hour)}</span>
       `;
@@ -122,37 +122,32 @@
       const data = await response.json();
       const local = data.local || {};
       const localSummary = local.summary || {};
-      const s5 = data.s5 || {};
-      const s5Summary = s5.summary || {};
-      const insights = s5.insights || {};
-      const weekdays = s5.weekdays || [];
+      const sales = data.sales || {};
+      const salesSummary = sales.summary || {};
+      const insights = sales.insights || {};
 
       const demoBanner = qs("#demo-banner");
-      demoBanner.hidden = !s5.demonstration;
+      demoBanner.hidden = !sales.demonstration;
 
       qs("#metric-active").textContent = localSummary.mesas_ativas || 0;
       qs("#metric-active-detail").textContent = `${localSummary.pendentes || 0} pendentes · ${localSummary.entregues || 0} entregues`;
-      qs("#metric-s5-total").textContent = s5Summary.total_count || 0;
+      qs("#metric-orders").textContent = salesSummary.total_orders || 0;
       qs("#metric-production").textContent = localSummary.em_producao || 0;
-      qs("#metric-time").textContent = s5Summary.duration_avg_minutes != null
-        ? `${s5Summary.duration_avg_minutes} min`
-        : "—";
-      qs("#source-pill").textContent =
-        s5.source === "s5-kafka"
-          ? "S5 · KAFKA"
-          : s5.source === "s5-aguardando"
-            ? "Aguardando S5"
-            : "S5 · KAFKA";
+      qs("#metric-ticket").textContent = formatCurrency(salesSummary.average_ticket);
+      qs("#sales-revenue").textContent = formatCurrency(salesSummary.total_revenue);
+      qs("#sales-period").textContent =
+        `${salesSummary.period_start || "—"} a ${salesSummary.period_end || "—"}`;
+      qs("#source-pill").textContent = "Histórico de vendas";
       qs("#updated-at").textContent = `Atualizado às ${new Date(data.generated_at).toLocaleTimeString("pt-BR")}`;
 
       renderTables(local.mesas || []);
-      renderChart(s5.hourly || []);
+      renderChart(sales.hourly || []);
       renderOperationalSummary(localSummary);
 
       if (insights.peak_hour) {
         qs("#metric-peak-hour").textContent = insights.peak_hour.hour;
         qs("#metric-peak-hour-detail").textContent =
-          `${insights.peak_hour.count} eventos na série horária`;
+          `${insights.peak_hour.order_count} pedidos nesse horário`;
       } else {
         qs("#metric-peak-hour").textContent = "—";
         qs("#metric-peak-hour-detail").textContent = "Sem dados históricos suficientes";
@@ -161,23 +156,14 @@
       if (insights.peak_day) {
         qs("#metric-peak-day").textContent = formatDate(insights.peak_day.date);
         qs("#metric-peak-day-detail").textContent =
-          `${insights.peak_day.count} eventos nesse dia`;
+          `${insights.peak_day.order_count} pedidos · ${formatCurrency(insights.peak_day.revenue)}`;
       } else {
         qs("#metric-peak-day").textContent = "—";
         qs("#metric-peak-day-detail").textContent = "Sem dados históricos suficientes";
       }
 
       qs("#metric-daily-average").textContent =
-        insights.average_daily_count != null ? String(insights.average_daily_count) : "—";
-
-      const total = Object.values(s5.by_event || {}).reduce(
-        (sum, event) => sum + Number(event.count || 0),
-        0,
-      );
-      const uncertain = s5Summary.uncertain_count || 0;
-      const rate = total > 0 ? (uncertain / total) * 100 : 0;
-      qs("#uncertainty-rate").textContent = `${rate.toFixed(1)}%`;
-      qs("#uncertainty-detail").textContent = `${uncertain} de ${total} eventos incertos`;
+        insights.average_daily_orders != null ? String(insights.average_daily_orders) : "—";
     } catch (error) {
       qs("#source-pill").textContent = "API indisponível";
       qs("#updated-at").textContent = "Falha na atualização";
