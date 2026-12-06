@@ -4,34 +4,76 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
+import secrets
 from threading import RLock
 import time
 import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set
+from urllib.parse import quote
 import uuid
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from src.modulo_backend.sales_store import SalesMetricsStore
 from src.modulo_catalogo.repository import CatalogoRepository
 from src.modulo_jornada.jornada import CartItem, SessionManager, SessionState
 from src.modulo_nlu.classifier import IntentClassifier
 from src.modulo_nlu.slm_classifier import SLMIntentClassifier
 from src.modulo_nlu.subscriber import AudioEventSubscriber
-from src.modulo_backend.sales_store import SalesMetricsStore
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = PROJECT_ROOT / "web"
+WEB_PUBLIC_DIR = WEB_DIR / "public"
+WEB_ADMIN_DIR = WEB_DIR / "admin"
+ADMIN_COOKIE_NAME = "a7_admin_session"
+ADMIN_SESSION_TTL = int(os.getenv("A7_ADMIN_SESSION_TTL", str(8 * 3600)))
+ADMIN_SECRET = (os.getenv("A7_ADMIN_SECRET") or secrets.token_hex(32)).encode("utf-8")
 I5_DIRS = [
     PROJECT_ROOT / "jsons_gerados",
     PROJECT_ROOT.parent / "i5" / "jsons_gerados",
     PROJECT_ROOT.parent / "ods-i5-audio-transcription" / "jsons_gerados",
 ]
+
+
+def _get_admin_password() -> str:
+    return os.getenv("A7_ADMIN_PASSWORD", "admin123")
+
+
+def _create_admin_token() -> str:
+    exp = str(int(time.time()) + ADMIN_SESSION_TTL)
+    sig = hmac.new(ADMIN_SECRET, exp.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def _verify_admin_token(token: Optional[str]) -> bool:
+    if not token or "." not in token:
+        return False
+    exp_str, sig = token.split(".", 1)
+    try:
+        if int(exp_str) < int(time.time()):
+            return False
+    except ValueError:
+        return False
+    expected = hmac.new(ADMIN_SECRET, exp_str.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
+
+
+def _is_admin_authenticated(request: Request) -> bool:
+    return _verify_admin_token(request.cookies.get(ADMIN_COOKIE_NAME))
+
+
+def _safe_admin_next(next_path: Optional[str]) -> str:
+    if next_path in ("/admin/gestor", "/admin/metricas"):
+        return next_path
+    return "/admin/gestor"
 
 
 class ConnectionManager:
@@ -113,7 +155,7 @@ def create_app(
     connections = ConnectionManager()
 
     def publish_session_update(payload: Dict[str, Any]) -> None:
-        if payload.get("estado") == SessionState.CONFIRMADO.name:
+        if payload.get("estado") == SessionState.CONFIRMADO.name and payload.get("order_id"):
             cart = payload.get("carrinho") or {}
             local_sales_store.record_order(
                 order_id=str(payload.get("order_id") or ""),
@@ -141,7 +183,7 @@ def create_app(
         nlu_result = subscriber.on_message_received(event_payload)
         return manager.handle_nlu_result(nlu_result)
 
-    # O manager já publica cada atualização por manager.subscribe, então não precisamos
+    # O manager já faz manager.subscribe(connections.publish), então não precisamos
     # republicar manualmente em on_kafka_event para não disparar duas vezes
     def on_kafka_event(dados: Dict[str, Any]) -> None:
         """Callback acionado pelo consumidor Kafka em background (log/telemetria)."""
@@ -179,7 +221,19 @@ def create_app(
                 except asyncio.TimeoutError:
                     pass
 
+        async def _watch_item_timers():
+            while not stop_event.is_set():
+                try:
+                    manager.processar_itens_expirados()
+                except Exception:
+                    pass
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=0.5)
+                except asyncio.TimeoutError:
+                    pass
+
         watcher_task = asyncio.create_task(_watch_i5_dirs())
+        timer_task = asyncio.create_task(_watch_item_timers())
 
         # Inicia consumidor Kafka I5 em background caso habilitado via env ou config YAML
         kafka_consumer = None
@@ -206,6 +260,7 @@ def create_app(
         finally:
             stop_event.set()
             watcher_task.cancel()
+            timer_task.cancel()
             if kafka_consumer is not None:
                 kafka_consumer.close()
 
@@ -216,36 +271,102 @@ def create_app(
     app.state.connections = connections
     app.state.sales_metrics_store = local_sales_store
 
-    if WEB_DIR.exists():
-        app.mount("/web", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
+    @app.middleware("http")
+    async def protect_admin_routes(request: Request, call_next):
+        path = request.url.path
+        if path.startswith("/admin/") and not _is_admin_authenticated(request):
+            if path.startswith("/admin/assets/"):
+                return Response(status_code=401)
+            return RedirectResponse(url=f"/admin?next={quote(path)}", status_code=302)
+        if path.startswith("/api/admin/") and path not in ("/api/admin/login", "/api/admin/logout"):
+            if not _is_admin_authenticated(request):
+                return JSONResponse({"detail": "Autenticação administrativa necessária."}, status_code=401)
+        return await call_next(request)
+
+    if WEB_PUBLIC_DIR.exists():
+        app.mount("/web", StaticFiles(directory=str(WEB_PUBLIC_DIR), html=True), name="web")
 
     @app.get("/", include_in_schema=False)
-    @app.get("/ui", include_in_schema=False)
     def index_ui():
-        index_file = WEB_DIR / "index.html"
+        index_file = WEB_PUBLIC_DIR / "index.html"
         if index_file.exists():
             return FileResponse(str(index_file))
-        return HTMLResponse("<h1>Interface B6 não encontrada em /web/index.html</h1>", status_code=404)
+        return HTMLResponse("<h1>Interface B6 não encontrada em /web/public/index.html</h1>", status_code=404)
 
-    @app.get("/gestor", include_in_schema=False)
-    @app.get("/painel", include_in_schema=False)
+    @app.get("/admin", include_in_schema=False)
+    def admin_login_page(request: Request, next: Optional[str] = Query(default=None)):
+        if _is_admin_authenticated(request):
+            return RedirectResponse(url=_safe_admin_next(next), status_code=302)
+        login_file = WEB_ADMIN_DIR / "login.html"
+        if login_file.exists():
+            return FileResponse(str(login_file))
+        return HTMLResponse("<h1>Tela de login não encontrada em /web/admin/login.html</h1>", status_code=404)
+
+    @app.get("/admin/gestor", include_in_schema=False)
     def painel_gestor():
-        gestor_file = WEB_DIR / "gestor.html"
+        gestor_file = WEB_ADMIN_DIR / "gestor.html"
         if gestor_file.exists():
             return FileResponse(str(gestor_file))
-        return HTMLResponse("<h1>Painel do Gestor não encontrado em /web/gestor.html</h1>", status_code=404)
+        return HTMLResponse("<h1>Painel do Gestor não encontrado em /web/admin/gestor.html</h1>", status_code=404)
 
-    @app.get("/metricas", include_in_schema=False)
+    @app.get("/admin/metricas", include_in_schema=False)
     def painel_metricas():
-        admin_file = WEB_DIR / "admin.html"
+        admin_file = WEB_ADMIN_DIR / "admin.html"
         if admin_file.exists():
             return FileResponse(str(admin_file))
-        return HTMLResponse("<h1>Painel administrativo não encontrado em /web/admin.html</h1>", status_code=404)
+        return HTMLResponse("<h1>Painel administrativo não encontrado em /web/admin/admin.html</h1>", status_code=404)
+
+    @app.get("/admin/assets/{filename}", include_in_schema=False)
+    def admin_asset(filename: str):
+        asset = (WEB_ADMIN_DIR / filename).resolve()
+        if asset.parent != WEB_ADMIN_DIR.resolve() or asset.suffix not in (".css", ".js") or not asset.is_file():
+            raise HTTPException(status_code=404, detail="Asset não encontrado.")
+        return FileResponse(str(asset))
+
+    @app.post("/api/admin/login")
+    def admin_login(body: Dict[str, Any], response: Response) -> Dict[str, Any]:
+        password = str(body.get("password") or "")
+        if not hmac.compare_digest(password, _get_admin_password()):
+            raise HTTPException(status_code=401, detail="Senha inválida.")
+        response.set_cookie(
+            key=ADMIN_COOKIE_NAME,
+            value=_create_admin_token(),
+            httponly=True,
+            samesite="lax",
+            max_age=ADMIN_SESSION_TTL,
+            path="/",
+        )
+        return {"ok": True, "redirect": _safe_admin_next(body.get("next"))}
+
+    @app.post("/api/admin/logout")
+    def admin_logout(response: Response) -> Dict[str, Any]:
+        response.delete_cookie(key=ADMIN_COOKIE_NAME, path="/")
+        return {"ok": True}
+
+    @app.get("/api/admin/sessoes")
+    def listar_sessoes_admin() -> Dict[str, Any]:
+        return {"sessoes": manager.listar_sessoes_restaurante()}
+
+    @app.post("/api/admin/sessoes/{origem}/itens/{item_id}/aprovar-cancelamento")
+    def aprovar_cancelamento_admin(origem: str, item_id: str) -> Dict[str, Any]:
+        origem = _normalize_origem(origem)
+        payload = manager.aprovar_cancelamento_item(origem, item_id)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="Sessão ou item não encontrado.")
+        return payload
+
+    @app.post("/api/admin/sessoes/{origem}/itens/{item_id}/recusar-cancelamento")
+    def recusar_cancelamento_admin(origem: str, item_id: str) -> Dict[str, Any]:
+        origem = _normalize_origem(origem)
+        payload = manager.recusar_cancelamento_item(origem, item_id)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="Sessão ou item não encontrado.")
+        return payload
 
     @app.get("/api/admin/dashboard")
     def dashboard_administrativo() -> Dict[str, Any]:
         agora = time.time()
-        sessoes = manager.listar_sessoes_ativas()
+        sessoes = manager.listar_sessoes_restaurante(agora)
         mesas: List[Dict[str, Any]] = []
         locais = {
             "active": 0,
@@ -356,6 +477,7 @@ def create_app(
     @app.get("/sessoes/{origem}")
     def consultar_sessao(origem: str) -> Dict[str, Any]:
         origem = _normalize_origem(origem)
+        manager.processar_itens_expirados()
         session = manager.obter_sessao(origem)
         if session is None:
             raise HTTPException(status_code=404, detail="Sessão não encontrada.")
@@ -366,6 +488,7 @@ def create_app(
     @app.get("/sessoes/{origem}/carrinho")
     def consultar_carrinho(origem: str) -> Dict[str, Any]:
         origem = _normalize_origem(origem)
+        manager.processar_itens_expirados()
         session = manager.obter_sessao(origem)
         if session is None:
             raise HTTPException(status_code=404, detail="Sessão não encontrada.")
@@ -423,6 +546,7 @@ def create_app(
         session = manager.get_or_create_session(origem)
         if not session.cart.itens:
             raise HTTPException(status_code=400, detail="Não é possível confirmar um pedido com carrinho vazio.")
+        session.cart.confirm_all_pending()
         session.state = SessionState.CONFIRMED
         if session.order_id is None:
             session.order_id = str(uuid.uuid4())

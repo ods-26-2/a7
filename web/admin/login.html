@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lexie — Acesso Administrativo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: #eef1f8;
+      color: #171a44;
+      font-family: "Poppins", sans-serif;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 360px;
+      background: #ffffff;
+      border: 1px solid #e8eaf4;
+      border-radius: 18px;
+      padding: 32px 28px;
+      box-shadow: 0 12px 32px rgba(32, 38, 85, 0.08);
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+    .brand-name {
+      font-size: 32px;
+      line-height: 1;
+      color: #11153a;
+    }
+    .brand-wave {
+      width: 84px;
+      height: 3px;
+      margin-top: 8px;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #9b6cff, #5ec8e8);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      text-align: center;
+    }
+    p {
+      margin: 0 0 22px;
+      font-size: 13px;
+      color: #7e86ad;
+      text-align: center;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #5b638a;
+      margin-bottom: 6px;
+    }
+    input[type="password"] {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid #d7dcf0;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    input[type="password"]:focus {
+      border-color: #776fe4;
+    }
+    button {
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px;
+      border: 0;
+      border-radius: 10px;
+      background: #11153a;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    button:hover { opacity: 0.92; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .error-msg {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fdf1f3;
+      color: #c24b5d;
+      font-size: 12px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <div class="brand">
+      <span class="brand-name">lexie</span>
+      <span class="brand-wave"></span>
+    </div>
+    <h1>Área do Administrador</h1>
+    <p>Digite a senha para acessar Gestão e Métricas.</p>
+
+    <form id="login-form">
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus />
+      <button id="submit-btn" type="submit">Entrar</button>
+      <div id="error-msg" class="error-msg" hidden></div>
+    </form>
+  </main>
+
+  <script>
+    const form = document.getElementById("login-form");
+    const passwordInput = document.getElementById("password");
+    const submitBtn = document.getElementById("submit-btn");
+    const errorBox = document.getElementById("error-msg");
+    const nextUrl = new URLSearchParams(window.location.search).get("next");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.hidden = true;
+      submitBtn.disabled = true;
+
+      try {
+        const resp = await fetch("/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: passwordInput.value, next: nextUrl }),
+        });
+
+        if (resp.ok) {
+          const data = await resp.json();
+          window.location.href = data.redirect || "/admin/gestor";
+          return;
+        }
+
+        errorBox.textContent = "Senha incorreta. Tente novamente.";
+        errorBox.hidden = false;
+        passwordInput.select();
+      } catch {
+        errorBox.textContent = "Erro ao conectar com o servidor.";
+        errorBox.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

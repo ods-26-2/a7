@@ -15,6 +15,10 @@ def make_client(tmp_path: Path):
     return TestClient(create_app(sales_store=SalesMetricsStore(tmp_path / "vendas.json")))
 
 
+def login_admin(client: TestClient) -> None:
+    assert client.post("/api/admin/login", json={"password": "admin123"}).status_code == 200
+
+
 def test_health_menu_cart_and_session_routes(tmp_path):
     client = make_client(tmp_path)
 
@@ -146,12 +150,14 @@ def test_frontend_ui_and_lexie_voice_flow(tmp_path):
         conf_resp = client.post("/sessoes/mesa_05/confirmar")
         assert conf_resp.status_code == 200
         assert conf_resp.json()["estado"] == "CONFIRMADO"
+        login_admin(client)
         sales = client.get("/api/admin/dashboard").json()["sales"]
         assert sales["summary"]["total_orders"] > 0
 
 
 def test_confirmed_order_is_persisted_once_in_local_sales_file(tmp_path):
     client = make_client(tmp_path)
+    login_admin(client)
     before = client.get("/api/admin/dashboard").json()["sales"]["summary"]
 
     event = {
@@ -203,5 +209,128 @@ def test_voice_confirmed_order_is_recorded_from_session_event(tmp_path):
         assert confirmation["estado"] == "CONFIRMADO"
         assert confirmation["order_id"]
 
+    login_admin(client)
     sales = client.get("/api/admin/dashboard").json()["sales"]
     assert sales["summary"]["total_orders"] == 1
+
+
+def test_admin_auth_and_protected_routes(tmp_path):
+    client = make_client(tmp_path)
+
+    # Rotas redundantes removidas
+    assert client.get("/gestor", follow_redirects=False).status_code == 404
+    assert client.get("/metricas", follow_redirects=False).status_code == 404
+
+    # Arquivos administrativos isolados fora do mount público /web
+    for path in ("/web/gestor.html", "/web/admin.html", "/web/admin/gestor.html", "/web/sidebar.js"):
+        assert client.get(path, follow_redirects=False).status_code == 404
+
+    # Terminal público e seus assets continuam acessíveis sem login
+    assert client.get("/web/styles.css").status_code == 200
+    assert client.get("/web/app.js").status_code == 200
+
+    # Sem login: /admin exibe tela de login e rotas protegidas bloqueiam/redirecionam
+    login_page = client.get("/admin", follow_redirects=False)
+    assert login_page.status_code == 200
+    assert "Área do Administrador" in login_page.text
+
+    for path in ("/admin/gestor", "/admin/metricas"):
+        resp = client.get(path, follow_redirects=False)
+        assert resp.status_code == 302
+        assert resp.headers["location"].startswith("/admin")
+
+    assert client.get("/admin/assets/admin.js").status_code == 401
+    assert client.get("/admin/assets/sidebar.css").status_code == 401
+    assert client.get("/api/admin/dashboard").status_code == 401
+
+    # Senha errada -> 401
+    assert client.post("/api/admin/login", json={"password": "errada"}).status_code == 401
+
+    # Senha correta ("admin123") -> define cookie e libera acesso
+    ok = client.post("/api/admin/login", json={"password": "admin123", "next": "/admin/metricas"})
+    assert ok.status_code == 200
+    assert ok.json() == {"ok": True, "redirect": "/admin/metricas"}
+    assert "a7_admin_session" in ok.cookies
+
+    assert client.get("/admin", follow_redirects=False).status_code == 302
+    assert client.get("/admin", follow_redirects=False).headers["location"] == "/admin/gestor"
+    assert client.get("/admin/gestor", follow_redirects=False).status_code == 200
+    assert client.get("/admin/metricas", follow_redirects=False).status_code == 200
+    assert client.get("/admin/assets/admin.js").status_code == 200
+    assert client.get("/admin/assets/sidebar.css").status_code == 200
+    assert client.get("/admin/assets/gestor.html").status_code == 404
+    assert client.get("/api/admin/dashboard").status_code == 200
+
+    # Logout bloqueia novamente
+    assert client.post("/api/admin/logout").status_code == 200
+    assert client.get("/admin/gestor", follow_redirects=False).status_code == 302
+    assert client.get("/admin/assets/admin.js").status_code == 401
+    assert client.get("/api/admin/dashboard").status_code == 401
+
+
+def test_item_timer_restaurant_visibility_and_admin_cancel_flow(tmp_path, monkeypatch):
+    monkeypatch.setenv("A7_ITEM_CONFIRM_SECONDS", "0.15")
+
+    with TestClient(create_app(sales_store=SalesMetricsStore(tmp_path / "vendas.json"))) as client:
+        assert client.get("/api/admin/sessoes").status_code == 401
+
+        add_resp = client.post(
+            "/eventos/voz",
+            json={
+                "payload": {
+                    "origem": "mesa_timer_api",
+                    "texto_transcrito": "quero dois x-bacons",
+                    "confianca_geral": 0.96,
+                }
+            },
+        )
+        assert add_resp.status_code == 200
+        item = add_resp.json()["carrinho"]["itens"][0]
+        item_id = item["item_id"]
+        assert item["status"] == "AGUARDANDO"
+
+        login_admin(client)
+        assert client.get("/api/admin/sessoes").json()["sessoes"] == []
+
+        time.sleep(0.25)
+        sessoes_rest = client.get("/api/admin/sessoes").json()["sessoes"]
+        assert len(sessoes_rest) == 1
+        assert sessoes_rest[0]["carrinho"]["itens"][0]["status"] == "ENVIADO"
+
+        rem_resp = client.post(
+            "/eventos/voz",
+            json={
+                "payload": {
+                    "origem": "mesa_timer_api",
+                    "texto_transcrito": "tira um x-bacon",
+                    "confianca_geral": 0.96,
+                }
+            },
+        )
+        assert rem_resp.status_code == 200
+        it_after = rem_resp.json()["carrinho"]["itens"][0]
+        assert it_after["status"] == "CANCELAMENTO_SOLICITADO"
+        assert it_after["quantidade"] == 2
+        assert it_after["cancel_requested_qty"] == 1
+
+        rec_resp = client.post(f"/api/admin/sessoes/mesa_timer_api/itens/{item_id}/recusar-cancelamento")
+        assert rec_resp.status_code == 200
+        assert rec_resp.json()["carrinho"]["itens"][0]["status"] == "ENVIADO"
+
+        client.post(
+            "/eventos/voz",
+            json={
+                "payload": {
+                    "origem": "mesa_timer_api",
+                    "texto_transcrito": "tira um x-bacon",
+                    "confianca_geral": 0.96,
+                }
+            },
+        )
+        apr_resp = client.post(f"/api/admin/sessoes/mesa_timer_api/itens/{item_id}/aprovar-cancelamento")
+        assert apr_resp.status_code == 200
+        assert apr_resp.json()["carrinho"]["itens"][0]["quantidade"] == 1
+        assert apr_resp.json()["carrinho"]["itens"][0]["status"] == "ENVIADO"
+
+        client.post("/api/admin/logout")
+        assert client.post(f"/api/admin/sessoes/mesa_timer_api/itens/{item_id}/aprovar-cancelamento").status_code == 401

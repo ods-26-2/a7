@@ -33,21 +33,21 @@
     },
     {
       nome: "REMOVER_ITEM",
-      descricao: "O cliente deseja retirar, subtrair ou cancelar um item do pedido.",
+      descricao: "O cliente deseja retirar, subtrair ou remover um item do pedido.",
       exemplos: [
         "Tira o x-salada",
-        "Não quero mais a coca-cola",
-        "Remove a batata frita do meu pedido"
+        "Remova a coca-cola",
+        "Não quero mais a batata frita"
       ]
     },
     {
       nome: "CONFIRMAR_PEDIDO",
-      descricao: "O cliente está satisfeito com os itens e deseja fechar, confirmar ou finalizar o pedido.",
+      descricao: "O cliente deseja confirmar o pedido, fechar a comanda ou pedir a conta para pagamento.",
       exemplos: [
-        "Pode fechar o pedido",
-        "Está certo, confirmo",
-        "É só isso mesmo, pode mandar",
-        "Confirmar pedido"
+        "Confirmar pedido",
+        "Pode fechar a comanda",
+        "Pode trazer a conta",
+        "Quero pagar"
       ]
     },
     {
@@ -61,29 +61,12 @@
     },
     {
       nome: "CONSULTAR_CARDAPIO",
-      descricao: "O cliente está com dúvida sobre opções, preços ou disponibilidade de produtos.",
+      descricao: "O cliente deseja abrir ou visualizar o cardápio completo na tela.",
       exemplos: [
-        "Quanto custa a batata frita?",
-        "Vocês têm opção vegetariana?",
-        "Quais sabores de milkshake tem?"
-      ]
-    },
-    {
-      nome: "CHAMAR_ATENDIMENTO",
-      descricao: "O cliente solicita ajuda de um atendente ou garçom humano.",
-      exemplos: [
-        "Chama o garçom por favor",
-        "Preciso de ajuda de um atendente",
-        "Pode chamar alguém aqui?"
-      ]
-    },
-    {
-      nome: "PEDIR_CONTA",
-      descricao: "O cliente pede o fechamento da conta ou forma de pagamento no balcão/mesa.",
-      exemplos: [
-        "Pode trazer a conta",
-        "Quero pagar",
-        "Fecha a comanda pra mim"
+        "Mostrar o cardápio",
+        "Quero ver o cardápio",
+        "Abrir cardápio",
+        "Voltar ao pedido"
       ]
     }
   ];
@@ -124,6 +107,7 @@
     chatHistory: [],
     isThinking: false,
     thinkingTimer: null,
+    itemDeadlines: {},
     intencoes: DEFAULT_INTENCOES,
     produtosCardapio: DEFAULT_PRODUTOS,
     menuFilter: "all",
@@ -134,9 +118,6 @@
   // ---------------------------------------------------------------------------
   const dom = {
     bgGlow: document.getElementById("bg-glow"),
-    wsDot: document.getElementById("ws-dot"),
-    wsLabel: document.getElementById("ws-label"),
-    globalStateBadge: document.getElementById("global-state-badge"),
 
     views: {
       welcome: document.getElementById("view-welcome"),
@@ -433,7 +414,7 @@
     if (row2Text) appendChatMessage(row2Speaker, row2Text, isPending);
   }
 
-  function renderComandaItems(containerEl, totalEl, cart) {
+  function renderComandaItems(containerEl, totalEl, cart, showStatus = true) {
     if (!containerEl || !totalEl) return;
     const itens = (cart && Array.isArray(cart.itens)) ? cart.itens : [];
     const total = (cart && typeof cart.total === "number") ? cart.total : 0.0;
@@ -441,9 +422,13 @@
     totalEl.textContent = formatCurrency(total);
 
     if (itens.length === 0) {
+      state.itemDeadlines = {};
       containerEl.innerHTML = `<div class="comanda-empty-msg">Nenhum item adicionado até o momento.</div>`;
       return;
     }
+
+    const nowMs = Date.now();
+    const activeIds = new Set();
 
     containerEl.innerHTML = itens
       .map((item) => {
@@ -451,6 +436,31 @@
         const nome = item.nome || `Produto #${item.produto_id}`;
         const subtotal = typeof item.subtotal === "number" ? item.subtotal : qtd * (item.preco_unitario || 0);
         const variacoes = Array.isArray(item.variacoes) ? item.variacoes : [];
+        const status = item.status || "ENVIADO";
+        const itemId = item.item_id || "";
+
+        let statusHtml = "";
+        if (showStatus) {
+          if (status === "AGUARDANDO" && itemId) {
+            activeIds.add(itemId);
+            const remSec = Math.max(0, Number(item.remaining_seconds || 0));
+            const targetDeadline = nowMs + remSec * 1000;
+            const existing = state.itemDeadlines[itemId];
+            if (!existing || Math.abs(existing - targetDeadline) > 1500) {
+              state.itemDeadlines[itemId] = targetDeadline;
+            }
+            const displaySec = Math.max(0, Math.ceil((state.itemDeadlines[itemId] - nowMs) / 1000));
+            const urgentCls = displaySec <= 5 ? " status-urgent" : "";
+            const label = displaySec > 0 ? `⏱ ${displaySec}s` : "Enviando...";
+            statusHtml = `<span class="item-status-pill status-waiting${urgentCls}" data-item-timer-id="${itemId}">${label}</span>`;
+          } else if (status === "CANCELAMENTO_SOLICITADO") {
+            const reqQty = Number(item.cancel_requested_qty || 0);
+            const reqLabel = reqQty > 0 && reqQty < qtd ? `Cancelamento (${reqQty}x)` : "Cancelamento solicitado";
+            statusHtml = `<span class="item-status-pill status-cancel-req">${reqLabel}</span>`;
+          } else {
+            statusHtml = `<span class="item-status-pill status-sent">✓ Enviado</span>`;
+          }
+        }
 
         const variacoesHtml =
           variacoes.length > 0
@@ -460,19 +470,41 @@
             : "";
 
         return `
-          <div class="comanda-item-row" data-produto-id="${item.produto_id || ""}">
+          <div class="comanda-item-row" data-produto-id="${item.produto_id || ""}" data-item-id="${itemId}">
             <div class="comanda-item-main">
               <div class="comanda-item-left">
                 <span class="comanda-item-qty">${qtd}x</span>
                 <span class="comanda-item-name">${nome}</span>
               </div>
-              <span class="comanda-item-price">${formatCurrency(subtotal)}</span>
+              <div class="comanda-item-right">
+                ${statusHtml}
+                <span class="comanda-item-price">${formatCurrency(subtotal)}</span>
+              </div>
             </div>
             ${variacoesHtml}
           </div>
         `;
       })
       .join("");
+
+    Object.keys(state.itemDeadlines).forEach((id) => {
+      if (!activeIds.has(id)) delete state.itemDeadlines[id];
+    });
+  }
+
+  function startItemTimerLoop() {
+    setInterval(() => {
+      if (!dom.comandaOpenItems) return;
+      const nowMs = Date.now();
+      dom.comandaOpenItems.querySelectorAll("[data-item-timer-id]").forEach((el) => {
+        const id = el.getAttribute("data-item-timer-id");
+        const deadline = state.itemDeadlines[id];
+        if (!deadline) return;
+        const sec = Math.max(0, Math.ceil((deadline - nowMs) / 1000));
+        el.textContent = sec > 0 ? `⏱ ${sec}s` : "Enviando...";
+        el.classList.toggle("status-urgent", sec <= 5);
+      });
+    }, 250);
   }
 
   function buildFriendlyLexieReply(payload, cart) {
@@ -550,10 +582,15 @@
     }
 
     const estado = payload.estado || "ACTIVE";
+    const eventoTipo = payload.evento_tipo || "";
+    const isServerEvent =
+      eventoTipo === "ITEM_CONFIRMADO" ||
+      eventoTipo === "CANCELAMENTO_APROVADO" ||
+      eventoTipo === "CANCELAMENTO_RECUSADO";
     state.currentSessionState = estado;
 
     // Se a mensagem veio com transcrição do usuário e não estava pensando, ativa pensando temporário
-    if (payload.texto_usuario && !state.isThinking) {
+    if (payload.texto_usuario && !isServerEvent && !state.isThinking) {
       setThinkingState(true, 2000);
     }
 
@@ -564,9 +601,6 @@
     const cart = state.lastKnownCart || { itens: [], total: 0.0 };
     const hasItems = cart.itens && cart.itens.length > 0;
     const origemLabel = formatOrigemDisplay(state.origemAtiva);
-
-    // Atualiza badge global no topo
-    setBadgeStyle(dom.globalStateBadge, estado);
 
     // Destaque visual de estado PENDING (RF07: dúvida explícita do I5 ou item indisponível)
     const isPending = estado === "PENDING";
@@ -600,7 +634,9 @@
 
     // Comando de voz explícito para abrir "O que a Lexie Entende" ou "Cardápio"
     const isAskingIntents = /o que (a lexie|voc[eê]) (entende|sabe|faz)|o que entende|quais (as )?a[cç][oõ]es|quais (os )?comandos|a[cç][oõ]es da lexie/i.test(textoUsuario);
-    const isAskingMenu = /card[aá]pio|menu|mostrar (o )?card[aá]pio|ver (o )?card[aá]pio|abrir card[aá]pio/i.test(textoUsuario);
+    const isAskingMenu =
+      intencaoRecebida === "CONSULTAR_CARDAPIO" ||
+      /card[aá]pio|menu|mostrar (o )?card[aá]pio|ver (o )?card[aá]pio|abrir card[aá]pio/i.test(textoUsuario);
     const isAskingHelp = /^(ajuda|help)$/i.test(textoUsuario.trim()) || /abrir ajuda|central de ajuda/i.test(textoUsuario);
 
     if (isAskingIntents || isAskingMenu || isAskingHelp) {
@@ -620,14 +656,20 @@
     if (estado === "CONFIRMADO" || estado === "CONFIRMED" || estado === "COMPLETED") {
       dom.comandaClosedLabel.textContent = `${origemLabel} - COMANDA FECHADA`;
       setBadgeStyle(dom.comandaClosedBadge, estado, "CONFIRMADO");
-      renderComandaItems(dom.comandaClosedItems, dom.comandaClosedTotal, cart);
+      renderComandaItems(dom.comandaClosedItems, dom.comandaClosedTotal, cart, false);
       switchScreen("orderClosed");
       return;
     }
 
     // 2. Sessão recém-aberta sem itens e sem alerta PENDING -> Tela 2 (Estou ouvindo você)
     if (!hasItems && !isPending) {
-      setDialogueBox("Você", textoUsuario, "Lexie", respostaLexie, false);
+      if (isServerEvent) {
+        if (eventoTipo !== "ITEM_CONFIRMADO" && payload.mensagem) {
+          appendChatMessage("Lexie", payload.mensagem, false);
+        }
+      } else {
+        setDialogueBox("Você", textoUsuario, "Lexie", respostaLexie, false);
+      }
       switchScreen("listening");
       return;
     }
@@ -635,9 +677,13 @@
     // 3. Pedido aberto com itens ou em alerta PENDING -> Tela 3 (Split View: Orbe + Comanda)
     dom.comandaOpenLabel.textContent = `${origemLabel} - COMANDA ABERTA`;
     setBadgeStyle(dom.comandaOpenBadge, estado, estado);
-    renderComandaItems(dom.comandaOpenItems, dom.comandaOpenTotal, cart);
+    renderComandaItems(dom.comandaOpenItems, dom.comandaOpenTotal, cart, true);
 
-    if (payload.dialogo_custom) {
+    if (isServerEvent) {
+      if (eventoTipo !== "ITEM_CONFIRMADO" && payload.mensagem) {
+        appendChatMessage("Lexie", payload.mensagem, false);
+      }
+    } else if (payload.dialogo_custom) {
       setDialogueBox(
         payload.dialogo_custom.s1,
         payload.dialogo_custom.t1,
@@ -665,8 +711,6 @@
 
       ws.onopen = () => {
         state.wsConnected = true;
-        dom.wsDot.classList.add("connected");
-        dom.wsLabel.textContent = `WS ATIVO (${state.origemAtiva})`;
       };
 
       ws.onmessage = (event) => {
@@ -680,8 +724,6 @@
 
       ws.onclose = () => {
         state.wsConnected = false;
-        dom.wsDot.classList.remove("connected");
-        dom.wsLabel.textContent = "WS RECONECTANDO...";
         setTimeout(connectWebSocket, 1500);
       };
 
@@ -776,7 +818,6 @@
         state.lastKnownCart = { itens: [], total: 0.0 };
         state.chatHistory = [];
         renderChatBoxes();
-        setBadgeStyle(dom.globalStateBadge, "IDLE", "AGUARDANDO VOZ");
         dom.bgGlow.classList.remove("glow-pending");
         setVoiceVisualState("idle");
         switchScreen("welcome");
@@ -913,7 +954,7 @@
       tag: "REMOVER",
     },
     CONFIRMAR_PEDIDO: {
-      titulo: "Confirmar Pedido / Enviar à Cozinha",
+      titulo: "Confirmar Pedido e Pedir a Conta",
       tag: "CONFIRMAR",
     },
     CANCELAR_PEDIDO: {
@@ -921,16 +962,8 @@
       tag: "CANCELAR",
     },
     CONSULTAR_CARDAPIO: {
-      titulo: "Consultar Cardápio e Dúvidas",
+      titulo: "Ver Cardápio",
       tag: "CARDÁPIO",
-    },
-    CHAMAR_ATENDIMENTO: {
-      titulo: "Chamar Atendente Humano",
-      tag: "ATENDIMENTO",
-    },
-    PEDIR_CONTA: {
-      titulo: "Pedir a Conta e Pagamento",
-      tag: "CONTA",
     },
   };
 
@@ -1245,6 +1278,7 @@
     renderMenuGrid();
 
     setupEventListeners();
+    startItemTimerLoop();
     connectWebSocket();
     loadHelpData();
   }

@@ -20,24 +20,7 @@ body {
   background: #eef1f8;
 }
 
-.admin-shell { min-height: 100vh; display: grid; grid-template-columns: 224px minmax(0, 1fr); }
-.sidebar {
-  position: fixed; inset: 0 auto 0 0; width: 224px; padding: 30px 20px 22px;
-  display: flex; flex-direction: column; background: var(--navy); color: white;
-}
-.brand { display: flex; flex-direction: column; margin: 0 12px 42px; }
-.brand-name { font-size: 32px; line-height: 1; }
-.brand-wave { width: 92px; height: 3px; margin-top: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--purple), var(--cyan)); }
-.sidebar nav { display: grid; gap: 8px; }
-.nav-item { color: #aeb5df; text-decoration: none; padding: 12px 14px; border-radius: 10px; font-size: 14px; }
-.nav-item span { width: 22px; display: inline-block; }
-.nav-item.active { color: white; background: rgba(122, 137, 255, .17); }
-.restaurant { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 14px 10px; border-top: 1px solid rgba(255,255,255,.08); font-size: 12px; }
-.restaurant strong, .restaurant small { display: block; }
-.restaurant small { color: #929bd1; margin-top: 2px; }
-.restaurant-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
-
-.admin-main { grid-column: 2; padding: 34px 38px 44px; }
+.admin-main { padding: 34px 38px 44px; }
 .admin-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 26px; }
 .eyebrow, .panel-kicker { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .09em; }
 .admin-header h1 { margin: 0; font-size: 30px; }
@@ -104,11 +87,6 @@ td { padding: 13px 6px; border-top: 1px solid var(--line); font-size: 12px; }
   .chart-panel { min-height: 340px; }
 }
 @media (max-width: 760px) {
-  .admin-shell { display: block; }
-  .sidebar { position: static; width: 100%; height: auto; min-height: 96px; flex-direction: row; align-items: center; }
-  .brand { margin: 0 20px 0 0; }
-  .sidebar nav { grid-template-columns: repeat(2, auto); }
-  .restaurant { display: none; }
   .admin-main { padding: 24px 16px; }
   .metrics-grid, .bottom-grid { grid-template-columns: 1fr; }
   .admin-header { align-items: flex-start; gap: 14px; }

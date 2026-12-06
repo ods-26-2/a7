@@ -8,29 +8,36 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/web/styles.css" />
+  <link rel="stylesheet" href="/admin/assets/sidebar.css" />
   <style>
     /* =========================================================================
-       Tema Azul Sóbrio e Elegante (Navy Slate Corporativo)
+       Tema Claro Unificado (mesma paleta visual de /admin/metricas)
        ========================================================================= */
     :root {
-      --gestor-bg: #0d131f;          /* Azul petróleo escuro e sóbrio */
-      --gestor-surface: #141c2e;     /* Superfície dos cards */
-      --gestor-surface-hover: #19233a;
-      --gestor-border: rgba(148, 163, 184, 0.14);
-      --gestor-border-subtle: rgba(148, 163, 184, 0.08);
-      --gestor-text-main: #f1f5f9;
-      --gestor-text-muted: #94a3b8;
-      --gestor-accent: #60a5fa;
+      --gestor-bg: #eef1f8;
+      --gestor-surface: #ffffff;
+      --gestor-surface-hover: #f7f8fc;
+      --gestor-border: #e8eaf4;
+      --gestor-border-subtle: #eef0f7;
+      --gestor-text-main: #171a44;
+      --gestor-text-muted: #7e86ad;
+      --gestor-accent: #6c5ce7;
     }
 
     body {
       background-color: var(--gestor-bg) !important;
       color: var(--gestor-text-main) !important;
+      font-family: "Poppins", sans-serif;
       overflow-y: auto !important;
       user-select: auto;
       margin: 0;
       padding: 0;
       min-height: 100vh;
+    }
+
+    .gestor-workspace {
+      display: flex;
+      flex-direction: column;
     }
 
     /* =========================================================================
@@ -40,11 +47,11 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(13, 19, 31, 0.88);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      background: rgba(238, 241, 248, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--gestor-border);
-      padding: 14px 28px;
+      padding: 18px 32px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -59,35 +66,18 @@
     }
 
     .brand-logo-compact {
-      display: flex;
-      flex-direction: column;
-      line-height: 1;
-    }
-
-    .brand-logo-compact .brand-text {
-      font-size: 1.8rem;
-      font-weight: 500;
-      letter-spacing: -0.02em;
-      color: #fff;
-    }
-
-    .brand-logo-compact .brand-wave {
-      width: 78px;
-      height: 10px;
-      margin-top: 3px;
+      display: none;
     }
 
     .gestor-page-title {
-      border-left: 1px solid var(--gestor-border);
-      padding-left: 18px;
       display: flex;
       flex-direction: column;
     }
 
     .gestor-page-title h1 {
-      font-size: 1.15rem;
-      font-weight: 600;
-      color: #fff;
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--gestor-text-main);
       display: flex;
       align-items: center;
       gap: 8px;
@@ -95,7 +85,7 @@
     }
 
     .gestor-page-title p {
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       color: var(--gestor-text-muted);
       margin: 2px 0 0 0;
     }
@@ -113,13 +103,14 @@
     }
 
     .stat-badge {
-      background: rgba(20, 28, 46, 0.75);
+      background: var(--gestor-surface);
       border: 1px solid var(--gestor-border);
-      border-radius: 10px;
-      padding: 6px 14px;
+      border-radius: 12px;
+      padding: 8px 16px;
       display: flex;
       align-items: baseline;
       gap: 8px;
+      box-shadow: 0 4px 12px rgba(32, 38, 85, 0.04);
     }
 
     .stat-badge .lbl {
@@ -127,12 +118,13 @@
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--gestor-text-muted);
+      font-weight: 600;
     }
 
     .stat-badge .val {
-      font-size: 1rem;
+      font-size: 1.05rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--gestor-text-main);
     }
 
 
@@ -143,8 +135,9 @@
       position: relative;
       z-index: 1;
       max-width: 1440px;
+      width: 100%;
       margin: 0 auto;
-      padding: 28px 24px 60px 24px;
+      padding: 28px 32px 60px 32px;
     }
 
     .comandas-grid {
@@ -153,7 +146,7 @@
       gap: 20px;
     }
 
-    /* Card da Comanda Sóbrio e Elegante */
+    /* Card da Comanda Claro (estilo /metricas) */
     .comanda-card {
       background: var(--gestor-surface);
       border: 1px solid var(--gestor-border);
@@ -164,13 +157,13 @@
       justify-content: space-between;
       transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
       min-height: 240px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 8px 24px rgba(32, 38, 85, 0.05);
     }
 
     .comanda-card:hover {
-      border-color: rgba(148, 163, 184, 0.3);
+      border-color: #d2d7ee;
       transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 12px 28px rgba(32, 38, 85, 0.09);
     }
 
     .comanda-header {
@@ -184,10 +177,10 @@
 
     .comanda-origem-title {
       font-size: 0.95rem;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: 0.03em;
       text-transform: uppercase;
-      color: #fff;
+      color: var(--gestor-text-main);
     }
 
     /* Itens do Pedido */
@@ -213,7 +206,7 @@
       display: flex;
       align-items: baseline;
       gap: 8px;
-      color: #e2e8f0;
+      color: var(--gestor-text-main);
     }
 
     .item-qty {
@@ -228,14 +221,14 @@
 
     .item-price {
       font-weight: 600;
-      color: #94a3b8;
+      color: var(--gestor-text-muted);
       font-size: 0.84rem;
       white-space: nowrap;
     }
 
     .comanda-empty-msg {
       font-size: 0.82rem;
-      color: #64748b;
+      color: var(--gestor-text-muted);
       font-style: italic;
       padding: 12px 0;
     }
@@ -258,13 +251,13 @@
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--gestor-text-muted);
-      font-weight: 500;
+      font-weight: 600;
     }
 
     .comanda-total-val {
       font-size: 1.35rem;
       font-weight: 700;
-      color: #fff;
+      color: var(--gestor-text-main);
     }
 
     .comanda-actions {
@@ -274,9 +267,9 @@
 
     .btn-act {
       flex: 1;
-      padding: 7px 10px;
-      border-radius: 8px;
-      font-size: 0.76rem;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 0.78rem;
       font-weight: 600;
       cursor: pointer;
       border: 1px solid transparent;
@@ -284,23 +277,23 @@
     }
 
     .btn-act-reset {
-      background: rgba(239, 68, 68, 0.08);
-      color: #f87171;
-      border-color: rgba(239, 68, 68, 0.2);
+      background: #fdf1f3;
+      color: #c24b5d;
+      border-color: #f4d0d6;
     }
     .btn-act-reset:hover {
-      background: rgba(239, 68, 68, 0.18);
-      border-color: rgba(239, 68, 68, 0.4);
+      background: #fae2e6;
+      border-color: #ebb2bc;
     }
 
     .btn-act-close {
-      background: rgba(59, 130, 246, 0.1);
-      color: #93c5fd;
-      border-color: rgba(59, 130, 246, 0.25);
+      background: #e7f2fb;
+      color: #2b629c;
+      border-color: #c7e0f6;
     }
     .btn-act-close:hover {
-      background: rgba(59, 130, 246, 0.2);
-      border-color: rgba(59, 130, 246, 0.45);
+      background: #d5e9fa;
+      border-color: #9ec8ee;
     }
 
     /* Estado Vazio */
@@ -308,53 +301,114 @@
       grid-column: 1 / -1;
       text-align: center;
       padding: 70px 20px;
-      background: rgba(20, 28, 46, 0.4);
-      border: 1px dashed var(--gestor-border);
+      background: var(--gestor-surface);
+      border: 1px dashed #cfd5ea;
       border-radius: 16px;
       color: var(--gestor-text-muted);
+      box-shadow: 0 8px 24px rgba(32, 38, 85, 0.04);
     }
     .empty-state p {
       font-size: 0.95rem;
+      font-weight: 600;
       margin-bottom: 6px;
-      color: #cbd5e1;
+      color: var(--gestor-text-main);
     }
     .empty-state span {
-      font-size: 0.8rem;
-      color: #64748b;
+      font-size: 0.82rem;
+      color: var(--gestor-text-muted);
     }
 
-    /* Badges de Estado Sóbrios */
+    /* Badges de Estado (mesmas cores de /metricas) */
     .badge-status {
       display: inline-flex;
       align-items: center;
-      padding: 3px 9px;
+      padding: 4px 10px;
       border-radius: 999px;
       font-size: 0.68rem;
-      font-weight: 600;
-      letter-spacing: 0.05em;
+      font-weight: 700;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
     }
     .badge-status.active {
-      background: rgba(34, 197, 94, 0.08);
-      color: #86efac;
-      border: 1px solid rgba(34, 197, 94, 0.2);
+      background: #dff4ed;
+      color: #167a60;
+      border: 1px solid #bce8d9;
     }
     .badge-status.pending {
-      background: rgba(234, 179, 8, 0.08);
-      color: #fde047;
-      border: 1px solid rgba(234, 179, 8, 0.2);
+      background: #fff0cf;
+      color: #9a6812;
+      border: 1px solid #f5da9d;
     }
     .badge-status.confirmed {
-      background: rgba(59, 130, 246, 0.08);
-      color: #93c5fd;
-      border: 1px solid rgba(59, 130, 246, 0.2);
+      background: #e7f2fb;
+      color: #4076ae;
+      border: 1px solid #c5dff5;
+    }
+
+    /* Solicitação de cancelamento pós-envio */
+    .comanda-card.has-cancel-req {
+      border-color: #f3b5be;
+      box-shadow: 0 8px 24px rgba(194, 75, 93, 0.1);
+    }
+    .comanda-item-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .comanda-item-block.cancel-req {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #fdf4f5;
+      border: 1px solid #f4d0d6;
+    }
+    .cancel-req-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .cancel-req-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #b4233c;
+    }
+    .cancel-req-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .btn-mini {
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn-mini-approve {
+      background: #c24b5d;
+      color: #ffffff;
+    }
+    .btn-mini-approve:hover {
+      background: #a63a4b;
+    }
+    .btn-mini-refuse {
+      background: #ffffff;
+      color: var(--gestor-text-main);
+      border-color: #d6daec;
+    }
+    .btn-mini-refuse:hover {
+      background: #f1f3fa;
     }
   </style>
 </head>
 <body>
+  <div class="sidebar-shell">
+    <aside data-lexie-sidebar data-active="gestor"></aside>
 
-  <!-- Cabeçalho Fixo e Fluido (Não sobrepõe em telas menores) -->
-  <header class="gestor-topbar">
+    <div class="sidebar-workspace gestor-workspace">
+      <!-- Cabeçalho Fixo e Fluido (Não sobrepõe em telas menores) -->
+      <header class="gestor-topbar">
     <div class="gestor-brand-block">
       <div class="brand-logo-compact" aria-label="Lexie">
         <span class="brand-text">lexie</span>
@@ -400,7 +454,10 @@
       </div>
     </div>
   </main>
+    </div>
+  </div>
 
+  <script src="/admin/assets/sidebar.js"></script>
   <script>
     const state = {
       sessions: {}
@@ -414,14 +471,38 @@
       return (origem || "MESA").replace(/_/g, " ").toUpperCase();
     }
 
+    function escapeHtml(val) {
+      const span = document.createElement("span");
+      span.textContent = String(val ?? "");
+      return span.innerHTML;
+    }
+
+    function aplicarSessaoRestaurante(sess) {
+      if (!sess || !sess.origem) return;
+      const itensRaw = (sess.carrinho && Array.isArray(sess.carrinho.itens)) ? sess.carrinho.itens : [];
+      const itens = itensRaw.filter((it) => it.status !== "AGUARDANDO");
+      if (itens.length === 0) {
+        delete state.sessions[sess.origem];
+        return;
+      }
+      const total = itens.reduce((sum, it) => sum + Number(it.subtotal ?? (it.quantidade * it.preco_unitario) ?? 0), 0);
+      state.sessions[sess.origem] = {
+        ...sess,
+        carrinho: { itens, total: Math.round(total * 100) / 100 },
+      };
+    }
+
     async function carregarSessoesIniciais() {
       try {
-        const resp = await fetch("/sessoes");
+        const resp = await fetch("/api/admin/sessoes", { cache: "no-store" });
+        if (resp.status === 401) {
+          window.location.href = "/admin?next=/admin/gestor";
+          return;
+        }
         if (resp.ok) {
           const data = await resp.json();
-          (data.sessoes || []).forEach(sess => {
-            state.sessions[sess.origem] = sess;
-          });
+          state.sessions = {};
+          (data.sessoes || []).forEach(aplicarSessaoRestaurante);
           renderGrid();
         }
       } catch (err) {
@@ -437,6 +518,19 @@
 
     async function fecharComanda(origem) {
       await fetch(`/sessoes/${encodeURIComponent(origem)}/confirmar`, { method: "POST" });
+    }
+
+    async function decidirCancelamento(origem, itemId, acao) {
+      const url = `/api/admin/sessoes/${encodeURIComponent(origem)}/itens/${encodeURIComponent(itemId)}/${acao}`;
+      const resp = await fetch(url, { method: "POST" });
+      if (resp.status === 401) {
+        window.location.href = "/admin?next=/admin/gestor";
+        return;
+      }
+      if (resp.ok) {
+        aplicarSessaoRestaurante(await resp.json());
+        renderGrid();
+      }
     }
 
     function renderGrid() {
@@ -455,8 +549,8 @@
       if (origens.length === 0) {
         container.innerHTML = `
           <div class="empty-state">
-            <p>Nenhuma comanda aberta no momento.</p>
-            <span>Quando uma mesa, totem ou balcão receber pedidos, aparecerá aqui instantaneamente.</span>
+            <p>Nenhum pedido enviado ao restaurante no momento.</p>
+            <span>Os itens aparecem aqui automaticamente após o prazo de 30s ou confirmação do cliente.</span>
           </div>
         `;
         return;
@@ -467,29 +561,54 @@
         const cart = sess.carrinho || { itens: [], total: 0.0 };
         const itens = cart.itens || [];
         const estado = sess.estado || "ACTIVE";
+        const hasCancelReq = itens.some(it => it.status === "CANCELAMENTO_SOLICITADO");
 
         let badgeClass = "active";
         if (estado === "PENDING") badgeClass = "pending";
         if (estado === "CONFIRMADO" || estado === "CONFIRMED" || estado === "COMPLETED") badgeClass = "confirmed";
 
-        const itensHtml = itens.length > 0 
-          ? itens.map(it => `
+        const itensHtml = itens.map(it => {
+          const isCancelReq = it.status === "CANCELAMENTO_SOLICITADO";
+          const reqQty = Number(it.cancel_requested_qty || 0);
+          const cancelLabel = reqQty > 0 && reqQty < it.quantidade
+            ? `Cancelamento solicitado (${reqQty}x)`
+            : "Cancelamento solicitado";
+          const cancelBar = isCancelReq ? `
+            <div class="cancel-req-bar">
+              <span class="cancel-req-tag">${cancelLabel}</span>
+              <div class="cancel-req-actions">
+                <button type="button" class="btn-mini btn-mini-approve"
+                  data-cancel-action="aprovar-cancelamento"
+                  data-origem="${escapeHtml(origem)}"
+                  data-item-id="${escapeHtml(it.item_id)}">Aprovar cancelamento</button>
+                <button type="button" class="btn-mini btn-mini-refuse"
+                  data-cancel-action="recusar-cancelamento"
+                  data-origem="${escapeHtml(origem)}"
+                  data-item-id="${escapeHtml(it.item_id)}">Recusar</button>
+              </div>
+            </div>
+          ` : "";
+
+          return `
+            <div class="comanda-item-block${isCancelReq ? " cancel-req" : ""}">
               <div class="comanda-item-row">
                 <div class="comanda-item-left">
                   <span class="item-qty">${it.quantidade}x</span>
-                  <span class="item-name">${it.nome}</span>
+                  <span class="item-name">${escapeHtml(it.nome)}</span>
                 </div>
                 <span class="item-price">${formatCurrency(it.subtotal || (it.quantidade * it.preco_unitario))}</span>
               </div>
-            `).join("")
-          : `<div class="comanda-empty-msg">Nenhum item adicionado ainda.</div>`;
+              ${cancelBar}
+            </div>
+          `;
+        }).join("");
 
         return `
-          <div class="comanda-card">
+          <div class="comanda-card${hasCancelReq ? " has-cancel-req" : ""}">
             <div>
               <div class="comanda-header">
-                <span class="comanda-origem-title">${formatOrigem(origem)}</span>
-                <span class="badge-status ${badgeClass}">${estado}</span>
+                <span class="comanda-origem-title">${escapeHtml(formatOrigem(origem))}</span>
+                <span class="badge-status ${badgeClass}">${escapeHtml(estado)}</span>
               </div>
               <div class="comanda-items-list">
                 ${itensHtml}
@@ -502,8 +621,8 @@
                 <span class="comanda-total-val">${formatCurrency(cart.total)}</span>
               </div>
               <div class="comanda-actions">
-                <button type="button" class="btn-act btn-act-reset" onclick="resetarComanda('${origem}')">Limpar</button>
-                <button type="button" class="btn-act btn-act-close" onclick="fecharComanda('${origem}')">Finalizar</button>
+                <button type="button" class="btn-act btn-act-reset" data-card-action="reset" data-origem="${escapeHtml(origem)}">Limpar</button>
+                <button type="button" class="btn-act btn-act-close" data-card-action="close" data-origem="${escapeHtml(origem)}">Finalizar</button>
               </div>
             </div>
           </div>
@@ -519,14 +638,7 @@
         try {
           const payload = JSON.parse(event.data);
           if (!payload.origem) return;
-
-          state.sessions[payload.origem] = {
-            origem: payload.origem,
-            estado: payload.estado,
-            carrinho: payload.carrinho,
-            last_updated: Date.now()
-          };
-
+          aplicarSessaoRestaurante(payload);
           renderGrid();
         } catch (err) {
           console.error("Erro WS gestor:", err);
@@ -537,6 +649,19 @@
     }
 
     document.addEventListener("DOMContentLoaded", () => {
+      const grid = document.getElementById("comandas-grid");
+      grid.addEventListener("click", (e) => {
+        const cancelBtn = e.target.closest("[data-cancel-action]");
+        if (cancelBtn) {
+          decidirCancelamento(cancelBtn.dataset.origem, cancelBtn.dataset.itemId, cancelBtn.dataset.cancelAction);
+          return;
+        }
+        const cardBtn = e.target.closest("[data-card-action]");
+        if (cardBtn) {
+          if (cardBtn.dataset.cardAction === "reset") resetarComanda(cardBtn.dataset.origem);
+          if (cardBtn.dataset.cardAction === "close") fecharComanda(cardBtn.dataset.origem);
+        }
+      });
       carregarSessoesIniciais();
       connectWS();
     });

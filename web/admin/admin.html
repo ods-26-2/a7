@@ -7,29 +7,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/web/admin.css" />
+  <link rel="stylesheet" href="/admin/assets/sidebar.css" />
+  <link rel="stylesheet" href="/admin/assets/admin.css" />
 </head>
 <body>
-  <div class="admin-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-name">lexie</span>
-        <span class="brand-wave"></span>
-      </div>
-      <nav aria-label="Navegação administrativa">
-        <a class="nav-item active" href="/admin"><span>⌂</span> Visão geral</a>
-        <a class="nav-item" href="/"><span>◫</span> Terminal</a>
-      </nav>
-      <div class="restaurant">
-        <span class="restaurant-dot"></span>
-        <div>
-          <strong>Restaurant Main</strong>
-          <small>Operação aberta</small>
-        </div>
-      </div>
-    </aside>
+  <div class="sidebar-shell admin-shell">
+    <aside data-lexie-sidebar data-active="metricas"></aside>
 
-    <main class="admin-main">
+    <main class="sidebar-workspace admin-main">
       <header class="admin-header">
         <div>
           <p class="eyebrow">RELATÓRIO OPERACIONAL</p>
@@ -151,6 +136,7 @@
       </section>
     </main>
   </div>
-  <script src="/web/admin.js?v=20261203_2"></script>
+  <script src="/admin/assets/sidebar.js"></script>
+  <script src="/admin/assets/admin.js?v=20261205_1"></script>
 </body>
 </html>

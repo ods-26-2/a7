@@ -118,6 +118,10 @@
   async function loadDashboard() {
     try {
       const response = await fetch("/api/admin/dashboard", { cache: "no-store" });
+      if (response.status === 401) {
+        window.location.href = "/admin?next=/admin/metricas";
+        return;
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       const local = data.local || {};

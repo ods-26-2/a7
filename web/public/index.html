@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/web/styles.css?v=venetian_fixed_20261105" />
+  <link rel="stylesheet" href="/web/styles.css?v=clean_header_20261205" />
 </head>
 <body>
   <!-- Definições SVG Globais (Sempre presentes no render tree para evitar bugs de display:none) -->
@@ -41,21 +41,11 @@
       </svg>
     </div>
 
-    <!-- Indicadores visuais e Botão de Ajuda & Cardápio -->
+    <!-- Botão de Ajuda & Cardápio -->
     <div class="top-bar-right">
       <button type="button" class="help-nav-btn" id="btn-toggle-help" aria-label="Abrir Ajuda e Cardápio">
         <span class="help-btn-text">Ajuda &amp; Cardápio</span>
       </button>
-
-      <div class="status-cluster" aria-live="polite">
-        <div class="ws-indicator" id="ws-indicator">
-          <span class="ws-dot" id="ws-dot"></span>
-          <span id="ws-label">WS CONECTANDO...</span>
-        </div>
-        <div class="session-badge badge-idle" id="global-state-badge">
-          AGUARDANDO VOZ
-        </div>
-      </div>
     </div>
   </header>
 
@@ -445,7 +435,7 @@
     </div>
   </aside>
 
-  <script src="/web/app.js?v=venetian_fixed_20261105"></script>
+  <script src="/web/app.js?v=clean_intents_20261205"></script>
 </body>
 </html>
 
