@@ -80,7 +80,7 @@ def main():
         print("==================================================")
         print("   [A7 - Servidor Web & Frontend B6]")
         print(f"   Acesse no navegador: http://localhost:{args.port}/")
-        print(f"   Painel do Gestor   : http://localhost:{args.port}/gestor")
+        print(f"   Área Admin         : http://localhost:{args.port}/admin")
         print("   (Pressione Ctrl+C para encerrar)")
         print("==================================================\n")
         uvicorn.run(app, host="0.0.0.0", port=args.port)

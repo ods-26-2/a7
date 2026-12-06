@@ -237,8 +237,9 @@ Uma vez iniciado, você pode acessar as interfaces localmente na Jetson ou de qu
 | Rota | Descrição |
 | :--- | :--- |
 | **`http://localhost:8000/`** | **Terminal de Autoatendimento B6 (Lexie):** Interface do cliente orientada por voz, balões de conversa, status em tempo real (*Ouvindo / Pensando*), carrinho dinâmico e Central de Ajuda & Cardápio. |
-| **`http://localhost:8000/gestor`** | **Painel do Gestor de Mesas:** Visão em tempo real de todas as mesas/terminais em atendimento, status de produção, valores e itens. |
-| **`http://localhost:8000/metricas`** | **Painel de Métricas de Vendas:** Relatório local dos últimos 60 dias com pedidos, faturamento, ticket médio e horários de pico. |
+| **`http://localhost:8000/admin`** | **Login Administrativo:** Tela de autenticação para acessar Gestão e Métricas (senha padrão `admin123`, configurável via `A7_ADMIN_PASSWORD`). |
+| **`http://localhost:8000/admin/gestor`** | **Painel do Gestor de Mesas:** Visão em tempo real das comandas enviadas ao restaurante e aprovação de cancelamentos pós-envio. |
+| **`http://localhost:8000/admin/metricas`** | **Painel de Métricas de Vendas:** Relatório local dos últimos 60 dias com pedidos, faturamento, ticket médio e horários de pico. |
 | **`http://localhost:8000/docs`** | **Swagger UI:** Documentação OpenAPI interativa de todos os endpoints REST da aplicação. |
 
 ---
@@ -294,11 +295,18 @@ a7/
 │   └── modulo_s5/                # Compatibilidade com o consumidor histórico do S5
 ├── tests/                        # Testes unitários e de integração com pytest
 ├── web/                          # Frontend responsivo (B6 Lexie, Gestor e Métricas)
-│   ├── index.html                # Interface de atendimento ao cliente
-│   ├── gestor.html               # Painel operacional de mesas do gestor
-│   ├── admin.html                # Painel local de métricas de vendas
-│   ├── styles.css                # Estilização com tema escuro sóbrio (sem neons)
-│   └── app.js                    # Lógica reativa com WebSocket e animações de status
+│   ├── public/                   # Interface pública do cliente (montada em /web)
+│   │   ├── index.html            # Terminal de atendimento ao cliente
+│   │   ├── styles.css            # Estilização do terminal
+│   │   └── app.js                # Lógica reativa com WebSocket e cronômetro de 30s
+│   └── admin/                    # Telas e assets administrativos (acesso autenticado em /admin)
+│       ├── login.html            # Tela de login administrativo
+│       ├── gestor.html           # Painel operacional de mesas do gestor
+│       ├── admin.html            # Painel local de métricas de vendas
+│       ├── admin.css             # Estilização do painel de métricas
+│       ├── admin.js              # Lógica do painel de métricas
+│       ├── sidebar.css           # Estilização da barra lateral compartilhada
+│       └── sidebar.js            # Componente compartilhado da barra lateral
 ├── main.py                       # Ponto de entrada CLI e servidor
 ├── requirements.txt              # Dependências Python homologadas
 └── start_server.sh               # Script de execução rápida para a Jetson
