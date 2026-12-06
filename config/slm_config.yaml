@@ -61,7 +61,7 @@ prompt:
     [{"produto_id": <int>, "nome": "<nome_oficial>", "quantidade": <int>}].'
   - 'A chave ''itens_invalidos'' deve listar nomes de produtos pedidos que NÃO existem
     no cardápio oficial: ["<nome_pedido>"].'
-  - 'Se a intenção não envolver itens (ex: CONFIRMAR, CANCELAR, CHAMAR_ATENDIMENTO,
+  - 'Se a intenção não envolver itens (ex: CONFIRMAR_PEDIDO, CANCELAR_PEDIDO, CONSULTAR_CARDAPIO,
     DESCONHECIDO), retorne ''itens'': [] e ''itens_invalidos'': [].'
   exemplos_few_shot:
   - entrada: Hoje eu quero ... eu quero um chis beicon e uma batada frita
@@ -78,7 +78,7 @@ prompt:
     saida: '{"intencao": "REMOVER_ITEM", "confianca": 0.95, "itens": [{"produto_id":
       6, "nome": "Coca-Cola Lata 350ml", "quantidade": 1}], "itens_invalidos": []}'
   - entrada: pode fechar a conta
-    saida: '{"intencao": "PEDIR_CONTA", "confianca": 0.98, "itens": [], "itens_invalidos":
+    saida: '{"intencao": "CONFIRMAR_PEDIDO", "confianca": 0.98, "itens": [], "itens_invalidos":
       []}'
 fallback:
   habilitado: true

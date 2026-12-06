@@ -8,15 +8,14 @@ class IntentClassifier:
         self.catalogo_repo = catalogo_repo
         self.slot_extractor = SlotExtractor(catalogo_repo=catalogo_repo)
         self.rules = [
-            (r"\b(tira|tirar|remove|remover|exclui|excluir|retira|retirar)\b", "REMOVER_ITEM"),
-            (r"\b(cancela|cancelar|desisto|desiste|zerar|limpa|limpar)\b.*\b(pedido|carrinho)?\b", "CANCELAR_PEDIDO"),
-            (r"\b(confirma|confirmar|confirmo|confirmado|pode confirmar|pode fechar|pode enviar|enviar para a cozinha|finalizar pedido)\b|\b(pedido confirmado|pedido confirmad[ooa])\b|^(sim|sim!|isso|pode|ok|certo)$", "CONFIRMAR_PEDIDO"),
-            (r"\b(quero|queria|que era|me vê|me ve|vou pedir|gostaria|adiciona|adicionar|traz|pede|bota|manda|desejo)\b", "ADICIONAR_ITEM"),
-            (r"\b(chama|chamada|atendente|garçom|garcom|ajuda)\b", "CHAMAR_ATENDIMENTO"),
-            (r"\b(conta|fechar|pagamento|pagar|nota)\b", "PEDIR_CONTA"),
+            (r"\b(tira|tire|tirar|remove|remova|remover|exclui|exclua|excluir|retira|retire|retirar|apaga|apague|apagar|deleta|delete|deletar|não quero mais|nao quero mais)\b", "REMOVER_ITEM"),
+            (r"\b(cancela|cancele|cancelar|desisto|desisti|desiste|zerar|zera|zere|limpa|limpe|limpar)\b.*\b(pedido|carrinho)?\b", "CANCELAR_PEDIDO"),
+            (r"\b(confirma|confirme|confirmar|confirmo|confirmado|pode confirmar|pode fechar|fechar|fecha|feche|pode enviar|enviar para a cozinha|finalizar|conta|pagamento|pagar|nota)\b|\b(pedido confirmado|pedido confirmad[ooa])\b|^(sim|sim!|isso|pode|ok|certo)$", "CONFIRMAR_PEDIDO"),
+            (r"\b(quero|queria|que era|me vê|me ve|vou pedir|gostaria|adiciona|adicione|adicionar|traz|pede|bota|manda|desejo)\b", "ADICIONAR_ITEM"),
+            (r"\b(cardápio|cardapio|menu)\b", "CONSULTAR_CARDAPIO"),
             (r"\b(fazer pedido|fazer um pedido|iniciar pedido|abrir pedido|abrir comanda|olá|ola|oi|bom dia|boa tarde|boa noite)\b", "INICIAR_PEDIDO"),
         ]
-        self.stopwords_regex = r"\b(quero|que\s+era|me|vê|ve|vou|pedir|adiciona|adicionar|traz|pede|tira|tirar|remove|remover|exclui|excluir|retira|retirar|por|favor|gostaria|de|o|a|os|as)\b"
+        self.stopwords_regex = r"\b(lexie|lex|léx|quero|que\s+era|me|vê|ve|vou|pedir|adiciona|adicione|adicionar|traz|pede|tira|tire|tirar|remove|remova|remover|exclui|exclua|excluir|retira|retire|retirar|apaga|apague|apagar|deleta|delete|deletar|por|favor|gostaria|de|do|da|dos|das|o|a|os|as)\b"
 
     def _extract_multiple_items(self, text_lower: str) -> list:
         """Extrai múltiplos itens quando a frase possui conjunções ('e', 'com um/uma', vírgulas)."""
@@ -58,6 +57,7 @@ class IntentClassifier:
                 break
 
         clean_product_text = re.sub(self.stopwords_regex, "", text_lower, flags=re.IGNORECASE)
+        clean_product_text = re.sub(r"[,.;!?]+", " ", clean_product_text)
         clean_product_text = re.sub(r"\s+", " ", clean_product_text).strip()
 
         # Extrai os slots de produto, quantidade e ID oficial (Tasks 17 e 18)

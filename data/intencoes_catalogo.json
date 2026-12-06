@@ -11,21 +11,21 @@
   },
   {
     "nome": "REMOVER_ITEM",
-    "descricao": "O cliente deseja retirar, subtrair ou cancelar um item do pedido.",
+    "descricao": "O cliente deseja retirar, subtrair ou remover um item do pedido.",
     "exemplos": [
       "Tira o x-salada",
-      "Não quero mais a coca-cola",
-      "Remove a batata frita do meu pedido"
+      "Remova a coca-cola",
+      "Não quero mais a batata frita"
     ]
   },
   {
     "nome": "CONFIRMAR_PEDIDO",
-    "descricao": "O cliente está satisfeito com os itens e deseja fechar, confirmar ou finalizar o pedido para pagamento.",
+    "descricao": "O cliente deseja confirmar o pedido, fechar a comanda ou pedir a conta para pagamento.",
     "exemplos": [
-      "Pode fechar o pedido",
-      "Está certo, confirmo",
-      "É só isso mesmo, pode mandar",
-      "Confirmar pedido"
+      "Confirmar pedido",
+      "Pode fechar a comanda",
+      "Pode trazer a conta",
+      "Quero pagar"
     ]
   },
   {
@@ -39,29 +39,12 @@
   },
   {
     "nome": "CONSULTAR_CARDAPIO",
-    "descricao": "O cliente está com dúvida sobre opções, preços ou disponibilidade de produtos.",
+    "descricao": "O cliente deseja abrir ou visualizar o cardápio completo na tela.",
     "exemplos": [
-      "Quanto custa a batata frita?",
-      "Vocês têm opção vegetariana?",
-      "Quais sabores de milkshake tem?"
-    ]
-  },
-  {
-    "nome": "CHAMAR_ATENDIMENTO",
-    "descricao": "O cliente solicita ajuda de um atendente ou garçom humano.",
-    "exemplos": [
-      "Chama o garçom por favor",
-      "Preciso de ajuda de um atendente",
-      "Pode chamar alguém aqui?"
-    ]
-  },
-  {
-    "nome": "PEDIR_CONTA",
-    "descricao": "O cliente pede o fechamento da conta ou forma de pagamento no balcão/mesa.",
-    "exemplos": [
-      "Pode trazer a conta",
-      "Quero pagar",
-      "Fecha a comanda pra mim"
+      "Mostrar o cardápio",
+      "Quero ver o cardápio",
+      "Abrir cardápio",
+      "Voltar ao pedido"
     ]
   }
 ]

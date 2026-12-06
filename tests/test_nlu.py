@@ -77,11 +77,12 @@ def test_variacao_dinamica_vinculada_ao_produto(nlu_pipeline):
     assert resultado["entidades"]["variacoes"] == ["sem cebola"]
 
 
-def test_intencao_chamar_atendimento(nlu_pipeline):
-    evento = {"texto": "pode chamar o garçom", "confianca": 0.88}
-    resultado = nlu_pipeline.on_message_received(evento)
+def test_intencao_ver_cardapio_e_pedir_conta_unificada(nlu_pipeline):
+    cardapio = nlu_pipeline.on_message_received({"texto": "mostrar o cardápio", "confianca": 0.92})
+    conta = nlu_pipeline.on_message_received({"texto": "pode trazer a conta", "confianca": 0.92})
 
-    assert resultado["intencao"] == "CHAMAR_ATENDIMENTO"
+    assert cardapio["intencao"] == "CONSULTAR_CARDAPIO"
+    assert conta["intencao"] == "CONFIRMAR_PEDIDO"
 
 
 def test_slm_carregamento_config_yaml():
@@ -91,7 +92,7 @@ def test_slm_carregamento_config_yaml():
     assert slm.model_name is not None
     assert "llama3.2" in slm.model_name or slm.model_name == "llama3.2:1b"
     assert slm.endpoint_url == "http://127.0.0.1:11434"
-    assert len(slm.intencoes) >= 6
+    assert len(slm.intencoes) == 5
     assert slm.catalogo_repo is not None
     assert len(slm.catalogo_repo.produtos) > 0
 
@@ -106,3 +107,26 @@ def test_slm_classificacao_multiplos_itens():
     nomes = [item["nome"] for item in res["itens"]]
     assert "X-Bacon" in nomes
     assert "Batata Frita Padrão" in nomes
+
+
+def test_remocao_com_imperativo_e_wake_word():
+    from src.modulo_nlu.slm_classifier import SLMIntentClassifier
+
+    slm = SLMIntentClassifier(config_path="config/slm_config.yaml")
+    for frase, expected_id in [
+        ("Lex, remova o X salada.", 1),
+        ("retire o x bacon", 2),
+        ("cancela o x salada", 1),
+        ("Lex, tire dois x salada.", 1),
+    ]:
+        res = slm.classify(frase)
+        assert res["intencao"] == "REMOVER_ITEM", frase
+        assert len(res["itens"]) == 1 and res["itens"][0]["produto_id"] == expected_id
+
+    # Salvaguarda: se o SLM retornar DESCONHECIDO para remoção explícita, o fallback recupera
+    recuperado = slm._aplicar_salvaguarda_fallback(
+        {"intencao": "DESCONHECIDO", "confianca": 0.9, "itens": [], "itens_invalidos": []},
+        "Lex, remova o X salada.",
+    )
+    assert recuperado["intencao"] == "REMOVER_ITEM"
+    assert recuperado["itens"][0]["produto_id"] == 1

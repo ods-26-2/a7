@@ -157,7 +157,7 @@ class SLMIntentClassifier:
                     "A chave 'intencao' deve ser uma das opções permitidas ou 'DESCONHECIDO'.",
                     "A chave 'itens' deve conter APENAS itens reconhecidos no cardápio oficial: [{\"produto_id\": <int>, \"nome\": \"<nome_oficial>\", \"quantidade\": <int>}].",
                     "A chave 'itens_invalidos' deve listar nomes de produtos pedidos que NÃO existem no cardápio oficial: [\"<nome_pedido>\"].",
-                    "Se a intenção não envolver itens (ex: CONFIRMAR, CANCELAR, CHAMAR_ATENDIMENTO, DESCONHECIDO), retorne 'itens': [] e 'itens_invalidos': []."
+                    "Se a intenção não envolver itens (ex: CONFIRMAR_PEDIDO, CANCELAR_PEDIDO, CONSULTAR_CARDAPIO, DESCONHECIDO), retorne 'itens': [] e 'itens_invalidos': []."
                 ],
                 "exemplos_few_shot": []
             },
@@ -175,10 +175,9 @@ class SLMIntentClassifier:
             return [
                 {"nome": "ADICIONAR_ITEM", "descricao": "Pedir ou adicionar produtos ao carrinho."},
                 {"nome": "REMOVER_ITEM", "descricao": "Retirar ou excluir itens do pedido."},
-                {"nome": "CONFIRMAR_PEDIDO", "descricao": "Confirmar e fechar o pedido."},
+                {"nome": "CONFIRMAR_PEDIDO", "descricao": "Confirmar, fechar a comanda ou pedir a conta."},
                 {"nome": "CANCELAR_PEDIDO", "descricao": "Cancelar a compra inteira."},
-                {"nome": "CHAMAR_ATENDIMENTO", "descricao": "Solicitar ajuda de um garçom ou atendente."},
-                {"nome": "PEDIR_CONTA", "descricao": "Solicitar a conta ou pagamento."}
+                {"nome": "CONSULTAR_CARDAPIO", "descricao": "Abrir ou visualizar o cardápio na tela."},
             ]
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -500,7 +499,7 @@ RESPOSTA JSON:"""
                             sanitizado["justificativa"] = (
                                 f"Inferência realizada pelo modelo {self.model_name} via Ollama ({modo_fmt})"
                             )
-                            return sanitizado
+                            return self._aplicar_salvaguarda_fallback(sanitizado, texto_usuario)
                 except urllib.error.HTTPError as http_err:
                     # Se versão legada do Ollama rejeitar objeto de schema com HTTP 400, tenta 'json'
                     if http_err.code == 400 and isinstance(formato_atual, dict):
@@ -540,7 +539,7 @@ RESPOSTA JSON:"""
                         sanitizado["justificativa"] = (
                             f"Inferência realizada pelo modelo {self.model_name} via llama-server ({modo_fmt})"
                         )
-                        return sanitizado
+                        return self._aplicar_salvaguarda_fallback(sanitizado, texto_usuario)
             except Exception:
                 # 2. Tenta fallback para /v1/chat/completions (OpenAI compatível)
                 try:
@@ -576,92 +575,120 @@ RESPOSTA JSON:"""
                                 sanitizado["justificativa"] = (
                                     f"Inferência realizada pelo modelo {self.model_name} via llama-server (/v1/chat/completions)"
                                 )
-                                return sanitizado
+                                return self._aplicar_salvaguarda_fallback(sanitizado, texto_usuario)
                 except Exception:
                     pass
 
-        # ----------------------------------------------------------------------
-        # FALLBACK ALGORÍTMICO DINÂMICO (Sem nenhum dicionário manual/estático!)
-        # ----------------------------------------------------------------------
-        fala_lower = texto_usuario.lower() if texto_usuario else prompt.lower()
-        
-        # 1. Identificação rápida de intenção por palavras-chave essenciais
+        return self._classificar_fallback(texto_usuario or prompt)
+
+    def _aplicar_salvaguarda_fallback(
+        self, sanitizado: Dict[str, Any], texto_usuario: str
+    ) -> Dict[str, Any]:
+        """Recupera comandos explícitos caso o SLM retorne DESCONHECIDO ou omita itens na remoção."""
+        if not texto_usuario:
+            return sanitizado
+        if sanitizado["intencao"] == "DESCONHECIDO":
+            fb = self._classificar_fallback(texto_usuario)
+            if fb["intencao"] != "DESCONHECIDO":
+                fb["justificativa"] = f"{sanitizado.get('justificativa', '')} [recuperado via fallback]"
+                return fb
+        elif (
+            sanitizado["intencao"] in ("ADICIONAR_ITEM", "REMOVER_ITEM")
+            and not sanitizado["itens"]
+            and not sanitizado["itens_invalidos"]
+        ):
+            itens_fb = self._extrair_itens_fallback(texto_usuario.lower())
+            if itens_fb:
+                sanitizado["itens"] = itens_fb
+        return sanitizado
+
+    def _extrair_itens_fallback(self, fala_lower: str) -> List[Dict[str, Any]]:
+        """Extrai produtos do cardápio em segmentos da fala via correspondência exata ou fuzzy."""
+        if not self.catalogo_repo:
+            return []
+        itens_extraidos: List[Dict[str, Any]] = []
+        fuzzy_cutoff = float(self.config.get("fallback", {}).get("fuzzy_cutoff", 0.6))
+        stop_pattern = (
+            r"\b(lexie|lex|léx|alex|eu|vou|pedir|quero|queria|me|vê|ve|gostaria|adiciona|adicione|adicionar|"
+            r"bota|manda|pede|desejo|tira|tire|tirar|retira|retire|retirar|remove|remova|remover|"
+            r"exclui|exclua|excluir|apaga|apague|apagar|deleta|delete|deletar|cancela|cancele|cancelar|"
+            r"não|nao|mais|por|favor|de|do|da|dos|das|no|na|o|a|os|as|meu|minha|pedido|carrinho|comanda|"
+            r"um|uma|dois|duas|três|tres|quatro|cinco|\d+)\b"
+        )
+        segmentos = [s.strip() for s in re.split(r"\s+e\s+|[,;]+", fala_lower) if s.strip()]
+        for seg in segmentos:
+            seg_sem_pont = re.sub(r"[.!?:]+", " ", seg)
+            seg_limpo = re.sub(stop_pattern, " ", seg_sem_pont)
+            seg_limpo = re.sub(r"\s+", " ", seg_limpo).strip()
+            if not seg_limpo:
+                continue
+
+            seg_norm = seg_limpo.replace("-", " ")
+            produto_encontrado = None
+            for produto in self.catalogo_repo.produtos:
+                nome_prod = produto.nome.lower()
+                if nome_prod in seg_limpo or nome_prod.replace("-", " ") in seg_norm:
+                    produto_encontrado = produto
+                    break
+
+            if produto_encontrado is None:
+                produto_encontrado = self.catalogo_repo.buscar_produto_com_fuzzy(
+                    seg_limpo, cutoff=fuzzy_cutoff
+                )
+
+            if produto_encontrado and not any(
+                it["produto_id"] == produto_encontrado.id for it in itens_extraidos
+            ):
+                qtd = 1
+                match_qtd = re.search(r"\b(um|uma|dois|duas|três|tres|quatro|cinco|\d+)\b", seg)
+                if match_qtd:
+                    val = match_qtd.group(1)
+                    qtd = {
+                        "um": 1, "uma": 1, "dois": 2, "duas": 2,
+                        "três": 3, "tres": 3, "quatro": 4, "cinco": 5,
+                    }.get(val, int(val) if val.isdigit() else 1)
+                itens_extraidos.append(
+                    {
+                        "produto_id": produto_encontrado.id,
+                        "nome": produto_encontrado.nome,
+                        "quantidade": qtd,
+                    }
+                )
+        return itens_extraidos
+
+    def _classificar_fallback(self, texto: str) -> Dict[str, Any]:
+        """Fallback algorítmico dinâmico (regex de intenções + Fuzzy Matching no cardápio)."""
+        fala_lower = texto.lower()
         intencao_detectada = None
-        gatilhos_rapidos = {
-            "INICIAR_PEDIDO": ["fazer pedido", "iniciar pedido", "novo pedido", "começar pedido", "abrir pedido"],
-            "REMOVER_ITEM": ["tira", "retira", "remove", "remover", "exclui", "não quero mais"],
-            "CONFIRMAR_PEDIDO": ["fechar", "confirmar", "confirmo", "certo", "finalizar", "só isso"],
-            "CANCELAR_PEDIDO": ["cancela", "cancelar", "desisti", "zerar"],
-            "CHAMAR_ATENDIMENTO": ["garçom", "garcom", "atendente", "ajuda", "chama"],
-            "PEDIR_CONTA": ["conta", "pagamento", "pagar", "nota"],
-            "CONSULTAR_CARDAPIO": ["quanto custa", "tem opção", "quais sabores", "cardápio", "preço"]
-        }
-        for intent_cand, keys in gatilhos_rapidos.items():
-            if any(k in fala_lower for k in keys):
+        gatilhos_rapidos = [
+            ("INICIAR_PEDIDO", r"\b(fazer pedido|fazer um pedido|iniciar pedido|novo pedido|começar pedido|abrir pedido)\b"),
+            ("REMOVER_ITEM", r"\b(tira|tire|tirar|retira|retire|retirar|remove|remova|remover|exclui|exclua|excluir|apaga|apague|apagar|deleta|delete|deletar|não quero mais|nao quero mais)\b"),
+            ("CONFIRMAR_PEDIDO", r"\b(fechar|fecha|feche|confirmar|confirmo|confirme|confirma|finalizar|finalize|só isso|so isso|certo|conta|pagamento|pagar|nota)\b"),
+            ("CANCELAR_PEDIDO", r"\b(cancela|cancele|cancelar|desisto|desisti|desiste|zerar|zera|zere|limpa|limpe|limpar)\b"),
+            ("CONSULTAR_CARDAPIO", r"\b(cardápio|cardapio|menu)\b"),
+        ]
+        for intent_cand, pattern in gatilhos_rapidos:
+            if re.search(pattern, fala_lower):
                 intencao_detectada = intent_cand
                 break
 
+        # "cancela o x-salada" (com produto específico e sem falar pedido/tudo) -> REMOVER_ITEM
+        itens_extraidos: List[Dict[str, Any]] = []
+        if intencao_detectada == "CANCELAR_PEDIDO" and not re.search(r"\b(tudo|pedido|carrinho|comanda)\b", fala_lower):
+            itens_cand = self._extrair_itens_fallback(fala_lower)
+            if itens_cand:
+                intencao_detectada = "REMOVER_ITEM"
+                itens_extraidos = itens_cand
+
         if not intencao_detectada:
-            # Se não há verbos de pedido, classifica como DESCONHECIDO para não chutar
-            verbos_pedido = ["quero", "me vê", "me ve", "gostaria", "adiciona", "bota", "manda", "pede", "desejo"]
-            if any(v in fala_lower for v in verbos_pedido) or "x-" in fala_lower or "batata" in fala_lower:
+            verbos_pedido = r"\b(quero|queria|me vê|me ve|gostaria|adiciona|adicione|adicionar|bota|manda|pede|desejo)\b"
+            if re.search(verbos_pedido, fala_lower) or "x-" in fala_lower or "batata" in fala_lower:
                 intencao_detectada = "ADICIONAR_ITEM"
             else:
                 intencao_detectada = "DESCONHECIDO"
 
-        # 2. Busca Fuzzy dinâmica por segmentos da frase contra o cardápio
-        itens_extraidos = []
-        fuzzy_cutoff = float(self.config.get("fallback", {}).get("fuzzy_cutoff", 0.6))
-        
-        if intencao_detectada in ["ADICIONAR_ITEM", "REMOVER_ITEM", "CONSULTAR_CARDAPIO"] and self.catalogo_repo:
-            segmentos = [s.strip() for s in re.split(r"\s+e\s+|,\s*", fala_lower) if s.strip()]
-            for seg in segmentos:
-                seg_limpo = re.sub(
-                    r"\b(eu|quero|queria|me|vê|ve|gostaria|de|adiciona|bota|manda|pede|desejo|por|favor|um|uma|dois|duas|três|tres|\d+)\b",
-                    " ",
-                    seg,
-                )
-                seg_limpo = re.sub(r"\s+", " ", seg_limpo).strip()
-                if not seg_limpo:
-                    continue
-
-                produto_encontrado = None
-                # Tenta casamento exato de nome primeiro
-                for produto in self.catalogo_repo.produtos:
-                    if produto.nome.lower() in seg_limpo:
-                        produto_encontrado = produto
-                        break
-
-                # Senão, busca fuzzy no segmento isolado
-                if produto_encontrado is None:
-                    produto_encontrado = self.catalogo_repo.buscar_produto_com_fuzzy(
-                        seg_limpo, cutoff=fuzzy_cutoff
-                    )
-
-                if produto_encontrado and not any(
-                    it["produto_id"] == produto_encontrado.id for it in itens_extraidos
-                ):
-                    qtd = 1
-                    match_qtd = re.search(
-                        r"\b(um|uma|dois|duas|três|tres|\d+)\b", seg
-                    )
-                    if match_qtd:
-                        val = match_qtd.group(1)
-                        qtd = {
-                            "um": 1,
-                            "uma": 1,
-                            "dois": 2,
-                            "duas": 2,
-                            "três": 3,
-                            "tres": 3,
-                        }.get(val, int(val) if val.isdigit() else 1)
-                    itens_extraidos.append(
-                        {
-                            "produto_id": produto_encontrado.id,
-                            "nome": produto_encontrado.nome,
-                            "quantidade": qtd,
-                        }
-                    )
+        if not itens_extraidos and intencao_detectada in ("ADICIONAR_ITEM", "REMOVER_ITEM"):
+            itens_extraidos = self._extrair_itens_fallback(fala_lower)
 
         confianca_padrao = float(self.config.get("fallback", {}).get("confianca_padrao", 0.85))
         return {
@@ -669,7 +696,7 @@ RESPOSTA JSON:"""
             "confianca": confianca_padrao,
             "itens": itens_extraidos,
             "itens_invalidos": [],
-            "justificativa": "Fallback algorítmico dinâmico (Fuzzy Levenshtein) [Ollama indisponível]"
+            "justificativa": "Fallback algorítmico dinâmico (Fuzzy Levenshtein) [Ollama indisponível]",
         }
 
     def classify(self, text: str) -> Dict[str, Any]:

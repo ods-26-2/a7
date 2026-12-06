@@ -19,16 +19,16 @@ def test_geracao_dinamica_json_schema():
     assert schema["type"] == "object"
     assert set(schema["required"]) == {"intencao", "confianca", "itens", "itens_invalidos"}
 
-    # Verifica enum de intenções
+    # Verifica enum de intenções (5 intenções ativas + DESCONHECIDO)
     enum_intencoes = schema["properties"]["intencao"]["enum"]
-    assert "ADICIONAR_ITEM" in enum_intencoes
-    assert "REMOVER_ITEM" in enum_intencoes
-    assert "CONFIRMAR_PEDIDO" in enum_intencoes
-    assert "CANCELAR_PEDIDO" in enum_intencoes
-    assert "CONSULTAR_CARDAPIO" in enum_intencoes
-    assert "CHAMAR_ATENDIMENTO" in enum_intencoes
-    assert "PEDIR_CONTA" in enum_intencoes
-    assert "DESCONHECIDO" in enum_intencoes
+    assert set(enum_intencoes) == {
+        "ADICIONAR_ITEM",
+        "REMOVER_ITEM",
+        "CONFIRMAR_PEDIDO",
+        "CANCELAR_PEDIDO",
+        "CONSULTAR_CARDAPIO",
+        "DESCONHECIDO",
+    }
 
     # Verifica estrutura de itens e suporte a variações
     item_props = schema["properties"]["itens"]["items"]["properties"]
@@ -102,7 +102,7 @@ def test_fallback_para_format_json_em_ollama_legado():
     resposta_sucesso = {
         "response": json.dumps(
             {
-                "intencao": "PEDIR_CONTA",
+                "intencao": "CONFIRMAR_PEDIDO",
                 "confianca": 0.92,
                 "itens": [],
                 "itens_invalidos": [],
@@ -135,7 +135,7 @@ def test_fallback_para_format_json_em_ollama_legado():
         req_2 = json.loads(mock_urlopen.call_args_list[1][0][0].data.decode("utf-8"))
         assert req_2["format"] == "json"
 
-        assert resultado["intencao"] == "PEDIR_CONTA"
+        assert resultado["intencao"] == "CONFIRMAR_PEDIDO"
         assert resultado["confianca"] == 0.92
 
 
