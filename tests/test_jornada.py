@@ -1,5 +1,6 @@
 import sys
 import os
+import time
 import pytest
 
 # Adiciona o diretório raiz ao sys.path
@@ -173,7 +174,9 @@ def test_remover_confirmar_cancelar_e_variacoes(session_manager, nlu_subscriber)
     })
     resultado = session_manager.handle_nlu_result(confirmar)
     assert resultado["estado"] == "CONFIRMADO"
+    assert resultado["carrinho"]["itens"][0]["status"] == "ENVIADO"
 
+    # Após confirmado/enviado, cliente solicita cancelamento e só o gestor efetiva
     cancelar = nlu_subscriber.on_message_received({
         "payload": {
             "origem": origem,
@@ -182,8 +185,100 @@ def test_remover_confirmar_cancelar_e_variacoes(session_manager, nlu_subscriber)
         }
     })
     resultado = session_manager.handle_nlu_result(cancelar)
-    assert resultado["estado"] == "ACTIVE"
-    assert resultado["carrinho"]["total"] == 0.0
+    item_id = resultado["carrinho"]["itens"][0]["item_id"]
+    assert resultado["carrinho"]["itens"][0]["status"] == "CANCELAMENTO_SOLICITADO"
+    assert resultado["carrinho"]["total"] == 22.9
+
+    aprovado = session_manager.aprovar_cancelamento_item(origem, item_id)
+    assert aprovado is not None
+    assert aprovado["estado"] == "ACTIVE"
+    assert aprovado["carrinho"]["total"] == 0.0
+
+
+def test_cronometro_item_envio_e_cancelamento_gestor(nlu_subscriber):
+    catalogo = CatalogoRepository(json_path="data/cardapio_mock.json")
+    manager = SessionManager(catalogo_repo=catalogo, confirm_seconds=30.0)
+    origem = "mesa_timer"
+
+    manager.handle_nlu_result(
+        nlu_subscriber.on_message_received({
+            "payload": {"origem": origem, "texto_transcrito": "quero dois x-bacons e um suco de laranja", "confianca_geral": 0.95}
+        })
+    )
+
+    # Dentro dos 30s: itens em AGUARDANDO ainda não aparecem para o restaurante
+    assert manager.listar_sessoes_restaurante() == []
+
+    # Cliente remove o suco antes dos 30s -> remoção imediata
+    rem_suco = manager.handle_nlu_result(
+        nlu_subscriber.on_message_received({
+            "payload": {"origem": origem, "texto_transcrito": "tira o suco de laranja", "confianca_geral": 0.95}
+        })
+    )
+    assert len(rem_suco["carrinho"]["itens"]) == 1
+    assert rem_suco["carrinho"]["itens"][0]["nome"] == "X-Bacon"
+    assert rem_suco["carrinho"]["itens"][0]["status"] == "AGUARDANDO"
+
+    # Passados os 30s -> item vai de fato para o restaurante
+    futuro = time.time() + 31.0
+    eventos = manager.processar_itens_expirados(now=futuro)
+    assert len(eventos) == 1
+    assert eventos[0]["evento_tipo"] == "ITEM_CONFIRMADO"
+
+    rest = manager.listar_sessoes_restaurante(now=futuro)
+    assert len(rest) == 1
+    assert rest[0]["carrinho"]["itens"][0]["status"] == "ENVIADO"
+    item_id = rest[0]["carrinho"]["itens"][0]["item_id"]
+
+    # Após 30s, pedido de remoção vira solicitação para o gestor
+    req = manager.handle_nlu_result(
+        nlu_subscriber.on_message_received({
+            "payload": {"origem": origem, "texto_transcrito": "tira um x-bacon", "confianca_geral": 0.95}
+        })
+    )
+    assert req["carrinho"]["itens"][0]["quantidade"] == 2
+    assert req["carrinho"]["itens"][0]["status"] == "CANCELAMENTO_SOLICITADO"
+    assert req["carrinho"]["itens"][0]["cancel_requested_qty"] == 1
+
+    # Gestor recusa -> volta para ENVIADO mantendo quantidade
+    rec = manager.recusar_cancelamento_item(origem, item_id)
+    assert rec is not None
+    assert rec["carrinho"]["itens"][0]["status"] == "ENVIADO"
+    assert rec["carrinho"]["itens"][0]["quantidade"] == 2
+
+    # Cliente pede novamente e gestor aprova -> decrementa para 1x
+    manager.handle_nlu_result(
+        nlu_subscriber.on_message_received({
+            "payload": {"origem": origem, "texto_transcrito": "tira um x-bacon", "confianca_geral": 0.95}
+        })
+    )
+    apr = manager.aprovar_cancelamento_item(origem, item_id)
+    assert apr is not None
+    assert apr["carrinho"]["itens"][0]["quantidade"] == 1
+    assert apr["carrinho"]["itens"][0]["status"] == "ENVIADO"
+    assert apr["carrinho"]["total"] == 26.5
+
+
+def test_confirmar_pedido_antecipa_envio_itens_aguardando(nlu_subscriber):
+    catalogo = CatalogoRepository(json_path="data/cardapio_mock.json")
+    manager = SessionManager(catalogo_repo=catalogo, confirm_seconds=30.0)
+    origem = "mesa_antecipa"
+
+    manager.handle_nlu_result(
+        nlu_subscriber.on_message_received({
+            "payload": {"origem": origem, "texto_transcrito": "quero um x-salada", "confianca_geral": 0.95}
+        })
+    )
+    assert manager.listar_sessoes_restaurante() == []
+
+    res = manager.handle_nlu_result(
+        nlu_subscriber.on_message_received({
+            "payload": {"origem": origem, "texto_transcrito": "confirmar pedido", "confianca_geral": 0.95}
+        })
+    )
+    assert res["estado"] == "CONFIRMADO"
+    assert res["carrinho"]["itens"][0]["status"] == "ENVIADO"
+    assert len(manager.listar_sessoes_restaurante()) == 1
 
 
 def test_listar_sessoes_ativas(session_manager, nlu_subscriber):
